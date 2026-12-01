@@ -9,8 +9,9 @@ regla precioFinal(precio: monto<PEN>, descuento: porcentaje): monto<PEN> {
     retornar precio - precio * descuento;
 }
 
-var opcion: entero = 0;
-mientras (opcion != 4) {
+// La lectura de texto devuelve vacío ante EOF; así el menú puede terminar sin repetirse.
+var opcion: texto = "0";
+mientras (opcion != "4") {
     mostrar("============================================");
     mostrar("        CALCULADORA FINANCIERA KIPU");
     mostrar("============================================");
@@ -24,7 +25,10 @@ mientras (opcion != 4) {
     leer(opcion);
     mostrar("");
 
-    si (opcion == 1) {
+    si (opcion == "") {
+        mostrar("No se recibio una opcion. Fin de la calculadora.");
+        opcion = "4";
+    } sino si (opcion == "1") {
         mostrar("--------------------------------------------");
         mostrar("             INTERES SIMPLE");
         mostrar("--------------------------------------------");
@@ -58,7 +62,7 @@ mientras (opcion != 4) {
         mostrar("");
         mostrar("============================================");
         mostrar("");
-    } sino si (opcion == 2) {
+    } sino si (opcion == "2") {
         mostrar("--------------------------------------------");
         mostrar("          CONVERSION DE MONEDAS");
         mostrar("--------------------------------------------");
@@ -122,7 +126,7 @@ mientras (opcion != 4) {
         mostrar("");
         mostrar("============================================");
         mostrar("");
-    } sino si (opcion == 3) {
+    } sino si (opcion == "3") {
         mostrar("--------------------------------------------");
         mostrar("           CALCULO DE DESCUENTO");
         mostrar("--------------------------------------------");
@@ -152,7 +156,7 @@ mientras (opcion != 4) {
         mostrar("");
         mostrar("============================================");
         mostrar("");
-    } sino si (opcion == 4) {
+    } sino si (opcion == "4") {
         mostrar("--------------------------------------------");
         mostrar("Fin de la calculadora.");
         mostrar("============================================");

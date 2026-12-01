@@ -69,7 +69,7 @@ mostrar("IGV (18%):        ", impuesto);
 mostrar("Gestion:          ", comision);
 mostrar("");
 mostrar("--------------------------------------------");
-si (no bloqueado y cantidad > 0 y total >= bruto y tasa != 0.0 y pendientes == 0) {
+si (no bloqueado y cantidad > 0 y total >= bruto y tasa > 0.0 y pendientes == 0) {
     var dolares: monto<USD> = convertir(total, USD, tasa);
     var euros: monto<EUR> = convertir(total, EUR, 0.25);
     mostrar("Estado: Aprobado");
