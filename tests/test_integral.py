@@ -1,0 +1,118 @@
+# Comprueba un programa tributario completo y diagnósticos de todas las fases.
+import io
+import os
+import sys
+import unittest
+
+RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(RAIZ, "src"))
+sys.path.insert(0, os.path.join(RAIZ, "scripts"))
+sys.path.insert(0, os.path.join(RAIZ, "tests"))
+
+from construcciones import CONSTRUCCIONES
+from derivaciones import analizar, derivacion_izquierda
+from ejecutor import ejecutar, verificar_ir
+from gramatica_bnf import producciones
+from kipu import compilar
+from verificar_gramatica import verificar
+
+
+def casos(carpeta):
+    # Devuelve los programas de una categoría de pruebas en orden estable.
+    ruta = os.path.join(RAIZ, "tests", carpeta)
+    return [os.path.join(ruta, nombre) for nombre in sorted(os.listdir(ruta)) if nombre.endswith(".kp")]
+
+
+def diagnosticos_esperados(ruta):
+    # La primera línea de cada caso contiene código y línea esperados.
+    with open(ruta, encoding="utf-8") as archivo:
+        cabecera = archivo.readline().strip()
+    return cabecera.split(":", 1)[1].split()
+
+
+class PruebasIntegrales(unittest.TestCase):
+    # Compila una sola vez el sistema de facturación y verifica su IR y sus salidas.
+    def test_facturacion_completa(self):
+        ruta = os.path.join(RAIZ, "tests", "integral_tributario.kp")
+        resultado = compilar(ruta=ruta, hasta="llvm")
+        self.assertEqual(resultado.errores, [])
+        self.assertIsNotNone(resultado.ir)
+        verificar_ir(resultado.ir)
+
+        # Resultados calculados con céntimos: 2 pedidos = 50.10 + 9.02 + 2.00.
+        # Tres pedidos = 75.15 + 13.53 + 3.00; convertir multiplica y redondea.
+        escenarios = [
+            ("Ana\n2\n0.5\nverdadero\n",
+             "Cliente: Ana aprobado 61.12 PEN 30.56 USD 15.28 EUR\ncontrol 2 1 1.0 18% verdadero\n"),
+            ("Luis\n0\n0.5\nverdadero\n",
+             "Cliente: Luis sin cobro 0.00 PEN\ncontrol 0 0 0.0 18% verdadero\n"),
+            ("Sol\n3\n0.0\nfalso\n",
+             "Cliente: Sol sin cobro 91.68 PEN\ncontrol 3 1 1.5 18% falso\n"),
+            ("Eva\n3\n0.0\nverdadero\n",
+             "Cliente: Eva sin cobro 91.68 PEN\ncontrol 3 1 1.5 18% verdadero\n"),
+            ("Noe\n3\n0.25\nverdadero\n",
+             "Cliente: Noe aprobado 91.68 PEN 22.92 USD 22.92 EUR\ncontrol 3 1 1.5 18% verdadero\n"),
+        ]
+        entrada_original = sys.stdin
+        try:
+            for entrada, salida_esperada in escenarios:
+                with self.subTest(entrada=entrada.splitlines()[0]):
+                    sys.stdin = io.StringIO(entrada)
+                    codigo, salida = ejecutar(resultado.ir, eco=False)
+                    self.assertEqual(codigo, 0)
+                    self.assertEqual(salida, salida_esperada)
+        finally:
+            sys.stdin = entrada_original
+
+    # Los casos inválidos se compilan por separado para que cada fase informe su error.
+    def test_errores_lexicos(self):
+        for ruta in casos("lexico"):
+            esperado = diagnosticos_esperados(ruta)
+            if esperado == ["OK"]:
+                continue
+            with self.subTest(archivo=os.path.basename(ruta)):
+                resultado = compilar(ruta=ruta, hasta="lexico")
+                obtenido = [f"{error.codigo}@{error.linea}" for error in resultado.errores]
+                self.assertEqual(obtenido, esperado)
+
+    def test_errores_sintacticos(self):
+        for ruta in casos(os.path.join("sintactico", "invalidos")):
+            with self.subTest(archivo=os.path.basename(ruta)):
+                resultado = compilar(ruta=ruta, hasta="sintactico")
+                esperado = diagnosticos_esperados(ruta)
+                obtenido = [f"{error.codigo}@{error.linea}" for error in resultado.errores]
+                self.assertEqual(obtenido[0], esperado[0])
+
+    def test_todos_los_errores_semanticos(self):
+        encontrados = set()
+        for ruta in casos(os.path.join("semantico", "invalidos")):
+            with self.subTest(archivo=os.path.basename(ruta)):
+                resultado = compilar(ruta=ruta, hasta="semantico")
+                esperado = diagnosticos_esperados(ruta)
+                obtenido = [f"{error.codigo}@{error.linea}" for error in resultado.errores]
+                self.assertEqual(obtenido, esperado)
+                for error in resultado.errores:
+                    encontrados.add(error.codigo)
+        self.assertEqual(encontrados, {f"SEM-{numero:02d}" for numero in range(1, 15)})
+
+    def test_regla_local_informa_limitacion(self):
+        codigo = "si (verdadero) { regla local(): entero { retornar 1; } mostrar(local()); }"
+        resultado = compilar(codigo=codigo, hasta="llvm")
+        self.assertEqual(resultado.codigos(), ["GEN-01"])
+        self.assertIsNone(resultado.ir)
+
+    def test_gramatica_y_28_derivaciones(self):
+        self.assertEqual(verificar(os.path.join(RAIZ, "grammar", "Kipu.g4")), [])
+        reglas = producciones()
+        cantidad = 0
+        for construccion in CONSTRUCCIONES:
+            for indice in construccion["derivar"]:
+                ejemplo = construccion["ejemplos"][indice]
+                arbol, parser, vigilante, completo = analizar(ejemplo, construccion["regla_antlr"])
+                self.assertEqual(vigilante.errores, [])
+                self.assertEqual(vigilante.ambiguedades, [])
+                self.assertTrue(completo)
+                for _, produccion in derivacion_izquierda(arbol, parser)[1:]:
+                    self.assertIn(produccion[1], reglas[produccion[0]])
+                cantidad += 1
+        self.assertEqual(cantidad, 28)

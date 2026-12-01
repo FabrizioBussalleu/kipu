@@ -1,0 +1,51 @@
+// Sistema de facturación: lee pedidos, calcula IGV y cobra una comisión por lote.
+const IGV: porcentaje = 18%;
+const PRECIO: monto<PEN> = 25.05 PEN;
+
+// La recursión suma un sol de gestión por cada pedido.
+regla gestion(pedidos: entero): monto<PEN> {
+    si (pedidos <= 0) { retornar 0.00 PEN; }
+    sino { retornar 1.00 PEN + gestion(pedidos - 1); }
+}
+
+regla conIgv(base: monto<PEN>): monto<PEN> {
+    retornar base + base * IGV;
+}
+
+var cliente: texto;
+var cantidad: entero;
+var tasa: decimal;
+var activo: booleano;
+leer(cliente);
+leer(cantidad);
+leer(tasa);
+leer(activo);
+
+// La revisión y el cálculo usan ambos tipos de ciclo del lenguaje.
+var revisados: entero = 0;
+mientras (revisados < cantidad) { revisados += 1; }
+var pendientes: entero = cantidad;
+pendientes -= revisados;
+var subtotal: monto<PEN> = 0.00 PEN;
+var pares: entero = 0;
+para pedido desde 1 hasta cantidad paso 1 {
+    subtotal += PRECIO;
+    si (pedido mod 2 == 0) { pares += 1; }
+}
+
+var bruto: monto<PEN> = conIgv(subtotal);
+var comision: monto<PEN> = gestion(revisados);
+var total: monto<PEN> = bruto + comision;
+var promedio: decimal = cantidad / 2;
+var etiqueta: texto = "Cliente: " + cliente;
+var bloqueado: booleano = no activo o cantidad == 0;
+
+// La condición protege el cálculo cuando no hay pedidos o la cuenta está inactiva.
+si (no bloqueado y cantidad > 0 y total >= bruto y tasa != 0.0 y pendientes == 0) {
+    var dolares: monto<USD> = convertir(total, USD, tasa);
+    var euros: monto<EUR> = convertir(total, EUR, 0.25);
+    mostrar(etiqueta, "aprobado", total, dolares, euros);
+} sino {
+    mostrar(etiqueta, "sin cobro", total);
+}
+mostrar("control", revisados, pares, promedio, IGV, activo);
