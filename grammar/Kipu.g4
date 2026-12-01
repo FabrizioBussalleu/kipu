@@ -17,13 +17,19 @@ grammar Kipu;
 // ============================================================================
 // ANALIZADOR SINTÁCTICO
 // ============================================================================
+// Estas reglas empiezan en minúscula. El parser recibe tokens del lexer y
+// comprueba cómo pueden combinarse para formar un programa completo.
 
 // --- Estructura general -------------------------------------------------------
+// Un programa es una secuencia de sentencias; EOF impide ignorar texto al final.
+// Cada sentencia puede ser una declaración, operación, control de flujo o bloque.
 programa
+    // El parser exige consumir el archivo completo, no solo un prefijo válido.
     : listaSentencias EOF
     ;
 
 listaSentencias
+    // La alternativa vacía termina la lista recursiva sin usar * ni +.
     : sentencia listaSentencias
     |
     ;
@@ -45,6 +51,7 @@ bloque
     ;
 
 // --- G1. Declaración de variables y constantes --------------------------------
+// var permite asignar más tarde; const exige valor inicial. monto incluye moneda.
 declaracion
     : VAR ID DOS_PUNTOS tipo inicializacion PUNTO_COMA
     | CONST ID DOS_PUNTOS tipo ASIG expresion PUNTO_COMA
@@ -65,6 +72,7 @@ tipo
     ;
 
 // --- G2. Asignación -------------------------------------------------------------
+// = reemplaza el valor; += y -= usan además el valor anterior de la variable.
 asignacion
     : ID opAsignacion expresion PUNTO_COMA
     ;
@@ -76,7 +84,10 @@ opAsignacion
     ;
 
 // --- G3. Expresiones (precedencia por niveles, de menor a mayor) ---------------
+// Los niveles van de o/y hacia comparaciones y aritmética. Así multiplicar
+// se agrupa antes que sumar sin depender de paréntesis adicionales.
 expresion
+    // Cada nivel inferior tiene mayor prioridad; este nivel combina disyunciones.
     : expresion O conjuncion
     | conjuncion
     ;
@@ -161,6 +172,7 @@ argumentosCola
     ;
 
 // --- G4. Sentencias selectivas ------------------------------------------------
+// La parte sino puede ser otro si (cadena sino si) o un bloque final.
 seleccion
     : SI PAR_IZQ expresion PAR_DER bloque parteSino
     ;
@@ -176,6 +188,7 @@ colaSino
     ;
 
 // --- G5. Sentencias iterativas --------------------------------------------------
+// mientras repite por condición; para recorre desde/hasta y puede recibir paso.
 iteracion
     : MIENTRAS PAR_IZQ expresion PAR_DER bloque
     | PARA ID DESDE expresion HASTA expresion pasoOpcional bloque
@@ -187,6 +200,8 @@ pasoOpcional
     ;
 
 // --- G6. Reglas (funciones), retorno y llamadas -------------------------------
+// Una regla declara parámetros y tipo de retorno opcionales. La semántica limita
+// las reglas al ámbito global y comprueba argumentos y caminos de retorno.
 regla
     : REGLA ID PAR_IZQ parametros PAR_DER tipoRetorno bloque
     ;
@@ -224,6 +239,7 @@ llamadaSentencia
     ;
 
 // --- G7. Entrada y salida --------------------------------------------------------
+// mostrar admite varias expresiones; leer recibe el nombre de una variable.
 entradaSalida
     : MOSTRAR PAR_IZQ expresion argumentosCola PAR_DER PUNTO_COMA
     | LEER PAR_IZQ ID PAR_DER PUNTO_COMA
@@ -232,8 +248,11 @@ entradaSalida
 // ============================================================================
 // ANALIZADOR LÉXICO
 // ============================================================================
+// Estas reglas empiezan en mayúscula. El lexer reconoce caracteres como tokens
+// con nombre antes de que el parser examine la estructura del programa.
 
 // --- Palabras reservadas (antes que ID para tener prioridad) --------------------
+// Se reconocen antes de identificadores para no confundir palabras del lenguaje con nombres.
 VAR         : 'var' ;
 CONST       : 'const' ;
 ENTERO      : 'entero' ;
@@ -290,6 +309,7 @@ COMA        : ',' ;
 DOS_PUNTOS  : ':' ;
 
 // --- Literales ----------------------------------------------------------------
+// Se distinguen porcentaje, decimal, entero y texto para asignarles tipos.
 LIT_PORCENTAJE
             : DIGITOS '%'
             | DIGITOS '.' DIGITOS '%'
@@ -299,13 +319,16 @@ NUM_ENTERO  : DIGITOS ;
 CADENA      : '"' CADENA_COLA '"' ;
 
 // --- Identificadores ------------------------------------------------------------
+// Un ID empieza por letra; su cola puede incluir letras o dígitos.
 ID          : LETRA ID_COLA ;
 
 // --- Elementos ignorados -------------------------------------------------------
+// Los comentarios de línea y espacios se descartan: no forman sentencias.
 COMENTARIO  : '//' COMENTARIO_COLA -> skip ;
 ESPACIO     : BLANCO ESPACIO_COLA -> skip ;
 
 // --- Fragments recursivos -----------------------------------------------------
+// Describen caracteres repetidos sin usar los operadores de repetición prohibidos.
 fragment DIGITOS
             : DIGITO DIGITOS_COLA
             ;

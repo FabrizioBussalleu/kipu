@@ -1,3 +1,4 @@
+# Presenta las reglas ANTLR como producciones legibles de la gramática.
 """Extrae la gramática libre de contexto de grammar/Kipu.g4 en notación de producciones.
 
 Como Kipu.g4 está en forma estándar (sin ?, *, + ni subreglas), cada regla del parser es
@@ -33,6 +34,7 @@ GRUPOS = [
 ]
 
 
+# Extrae y devuelve producciones de las reglas del parser.
 def producciones() -> dict:
     """{no_terminal: [[símbolos], ...]} en el orden de Kipu.g4; [] representa ε."""
     with open(RUTA_G4, encoding="utf-8") as f:
@@ -47,15 +49,18 @@ def producciones() -> dict:
     return salida
 
 
+# Devuelve el conjunto de nombres de reglas sintácticas.
 def no_terminales() -> set:
     return set(producciones())
 
 
+# Formatea las alternativas de una producción como texto.
 def texto_produccion(nt: str, alts) -> str:
     cuerpo = " | ".join(" ".join(a) if a else "ε" for a in alts)
     return f"{nt} → {cuerpo}"
 
 
+# Comprueba esta propiedad y devuelve el resultado o informa un error.
 def verificar_grupos() -> None:
     prods = producciones()
     agrupadas = [r for _, _, rs in GRUPOS for r in rs]

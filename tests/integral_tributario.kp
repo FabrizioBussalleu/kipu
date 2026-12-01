@@ -1,0 +1,99 @@
+// Demuestra lectura, reglas, ciclos, montos y conversiones en una facturación.
+// El precio, IGV y comisión se calculan en Kipu; los textos solo presentan resultados.
+// La tasa ingresada indica USD recibidos por cada PEN y debe ser positiva para cobrar.
+const IGV: porcentaje = 18%;
+const PRECIO: monto<PEN> = 25.05 PEN;
+
+// gestion recibe la cantidad y devuelve un sol por pedido mediante recursión.
+// El caso de cero pedidos detiene las llamadas sucesivas.
+regla gestion(pedidos: entero): monto<PEN> {
+    si (pedidos <= 0) { retornar 0.00 PEN; }
+    sino { retornar 1.00 PEN + gestion(pedidos - 1); }
+}
+
+regla conIgv(base: monto<PEN>): monto<PEN> {
+    // Recibe un monto PEN y devuelve base más 18% sin cambiar de moneda.
+    retornar base + base * IGV;
+}
+
+mostrar("============================================");
+mostrar("        SISTEMA DE FACTURACION KIPU");
+mostrar("============================================");
+mostrar("");
+var cliente: texto;
+var cantidad: entero;
+var tasa: decimal;
+var activo: booleano;
+mostrar("Cliente:");
+leer(cliente);
+mostrar("");
+mostrar("Valor por pedido:", PRECIO);
+mostrar("");
+mostrar("Cantidad de pedidos:");
+leer(cantidad);
+mostrar("");
+mostrar("Tasa de cambio a USD:");
+leer(tasa);
+mostrar("");
+mostrar("Cuenta activa (verdadero/falso):");
+leer(activo);
+mostrar("");
+
+// mientras cuenta los pedidos revisados; para acumula su precio y cuenta los pares.
+// Los contadores permiten comprobar en la salida qué recorrido realizó el programa.
+var revisados: entero = 0;
+mientras (revisados < cantidad) { revisados += 1; }
+var pendientes: entero = cantidad;
+pendientes -= revisados;
+var subtotal: monto<PEN> = 0.00 PEN;
+var pares: entero = 0;
+para pedido desde 1 hasta cantidad paso 1 {
+    subtotal += PRECIO;
+    si (pedido mod 2 == 0) { pares += 1; }
+}
+
+var bruto: monto<PEN> = conIgv(subtotal);
+var impuesto: monto<PEN> = bruto - subtotal;
+var comision: monto<PEN> = gestion(revisados);
+var total: monto<PEN> = bruto + comision;
+var promedio: decimal = cantidad / 2;
+var etiqueta: texto = "Cliente: " + cliente;
+var bloqueado: booleano = no activo o cantidad == 0;
+
+// Solo se convierte y se muestra el cobro si hay pedidos, cuenta activa y tasa positiva.
+// Con tasa cero o negativa se conserva el total PEN, pero se informa «Sin cobro».
+mostrar("--------------------------------------------");
+mostrar("           RESULTADO TRIBUTARIO");
+mostrar("--------------------------------------------");
+mostrar("");
+mostrar(etiqueta);
+mostrar("Cantidad de pedidos:", cantidad);
+mostrar("Valor por pedido:", PRECIO);
+mostrar("");
+mostrar("Subtotal:         ", subtotal);
+mostrar("IGV (18%):        ", impuesto);
+mostrar("Gestion:          ", comision);
+mostrar("");
+mostrar("--------------------------------------------");
+si (no bloqueado y cantidad > 0 y total >= bruto y tasa > 0.0 y pendientes == 0) {
+    var dolares: monto<USD> = convertir(total, USD, tasa);
+    var euros: monto<EUR> = convertir(total, EUR, 0.25);
+    mostrar("Estado: Aprobado");
+    mostrar("Total PEN:        ", total);
+    mostrar("Total USD:        ", dolares);
+    mostrar("Total EUR:        ", euros);
+} sino {
+    mostrar("Estado: Sin cobro");
+    mostrar("Total PEN:        ", total);
+}
+mostrar("--------------------------------------------");
+mostrar("");
+mostrar("CONTROL INTERNO");
+mostrar("");
+mostrar("Revisados:", revisados);
+mostrar("Pares:", pares);
+mostrar("Promedio:", promedio);
+mostrar("Tasa IGV:", IGV);
+mostrar("Activo:", activo);
+mostrar("");
+mostrar("============================================");

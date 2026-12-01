@@ -1,3 +1,4 @@
+# Verifica ejemplos de la gramática y genera sus derivaciones más a la izquierda.
 """Genera y verifica las derivaciones más a la izquierda de los ejemplos de cada construcción.
 
 Como Kipu.g4 está en forma estándar (BNF pura), el árbol de análisis de ANTLR corresponde
@@ -33,18 +34,23 @@ from generated.KipuParser import KipuParser  # noqa: E402
 from gramatica_bnf import GRUPOS, producciones  # noqa: E402
 
 
+# Detecta errores y ambigüedades al comprobar las derivaciones.
 class Vigilante(ErrorListener):
+    # Prepara el estado que usará esta instancia durante su fase.
     def __init__(self):
         self.errores, self.ambiguedades = [], []
 
+    # Recibe la ubicación y el mensaje de ANTLR; agrega un error con fase y código.
     def syntaxError(self, recognizer, offendingSymbol, line, column, msg, e):
         self.errores.append(f"{line}:{column} {msg}")
 
+    # Registra una ambigüedad detectada por ANTLR durante la prueba.
     def reportAmbiguity(self, recognizer, dfa, startIndex, stopIndex, exact, ambigAlts, configs):
         if exact:
             self.ambiguedades.append((startIndex, stopIndex, str(ambigAlts)))
 
 
+# Analiza un ejemplo con la regla indicada y devuelve su árbol.
 def analizar(codigo: str, regla: str):
     lexer = KipuLexer(InputStream(codigo))
     lexer.removeErrorListeners()
@@ -59,12 +65,14 @@ def analizar(codigo: str, regla: str):
     return arbol, parser, vig, completo
 
 
+# Devuelve el nombre legible de un nodo del árbol.
 def simbolo(nodo, parser) -> str:
     if isinstance(nodo, TerminalNode):
         return KipuLexer.symbolicNames[nodo.getSymbol().type]
     return parser.ruleNames[nodo.getRuleIndex()]
 
 
+# Expande siempre el no terminal más a la izquierda y devuelve los pasos.
 def derivacion_izquierda(arbol, parser):
     """Lista de pasos; cada paso = (forma sentencial, producción aplicada)."""
     forma = [arbol]
@@ -81,6 +89,7 @@ def derivacion_izquierda(arbol, parser):
     return pasos
 
 
+# Comprueba los ejemplos y escribe las derivaciones verificadas.
 def main() -> int:
     prods = producciones()
     resultado, fallos = [], 0

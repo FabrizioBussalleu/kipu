@@ -1,0 +1,73 @@
+// Cada mes se calcula interés sobre el saldo anterior y después se suma el aporte.
+// Montos y porcentajes conservan céntimos; 36 meses limitan salida y recursión.
+
+regla saldoSiguiente(saldo: monto<PEN>, aporte: monto<PEN>, tasa: porcentaje): monto<PEN> {
+    // Recibe saldo, aporte y tasa; devuelve el saldo tras un mes en ese orden.
+    retornar saldo + saldo * tasa + aporte;
+}
+
+regla saldoProyectado(saldo: monto<PEN>, aporte: monto<PEN>, tasa: porcentaje, meses: entero): monto<PEN> {
+    // Recibe los meses pendientes y devuelve el saldo final por recursión.
+    // Al llegar a cero devuelve el saldo; cada llamada reduce un mes.
+    si (meses <= 0) { retornar saldo; }
+    sino { retornar saldoProyectado(saldoSiguiente(saldo, aporte, tasa), aporte, tasa, meses - 1); }
+}
+
+mostrar("============================================");
+mostrar("         SIMULADOR DE AHORRO KIPU");
+mostrar("============================================");
+mostrar("");
+mostrar("--------------------------------------------");
+mostrar("ENTRADA DE DATOS");
+mostrar("--------------------------------------------");
+mostrar("");
+mostrar("Saldo inicial en PEN:");
+var inicial: monto<PEN>;
+leer(inicial);
+mostrar("");
+mostrar("Aporte mensual en PEN:");
+var aporte: monto<PEN>;
+leer(aporte);
+mostrar("");
+mostrar("Tasa de interes mensual (porcentaje de 0 a 100):");
+var tasa: porcentaje;
+leer(tasa);
+mostrar("");
+mostrar("Cantidad de meses (0 a 36):");
+var meses: entero;
+leer(meses);
+mostrar("");
+
+si (inicial < 0.00 PEN o aporte < 0.00 PEN o meses < 0 o meses > 36) {
+    // La lectura de porcentaje ya rechaza tasas fuera de 0 a 100.
+    mostrar("--------------------------------------------");
+    mostrar("ERROR EN LOS DATOS");
+    mostrar("Error: saldo y aporte no negativos; meses entre 0 y 36.");
+    mostrar("============================================");
+} sino {
+    mostrar("--------------------------------------------");
+    mostrar("EVOLUCION DEL AHORRO");
+    mostrar("--------------------------------------------");
+    mostrar("");
+    var saldo: monto<PEN> = inicial;
+    var totalAportado: monto<PEN> = 0.00 PEN;
+    para mes desde 1 hasta meses {
+        saldo = saldoSiguiente(saldo, aporte, tasa);
+        totalAportado += aporte;
+        mostrar("Mes", mes, "| Saldo:", saldo);
+    }
+    // El ciclo muestra cada mes; la regla recursiva calcula el mismo saldo final.
+    // Intereses = saldo final menos saldo inicial y aportes realizados.
+    var finalRecursivo: monto<PEN> = saldoProyectado(inicial, aporte, tasa, meses);
+    mostrar("");
+    mostrar("--------------------------------------------");
+    mostrar("RESUMEN FINAL");
+    mostrar("--------------------------------------------");
+    mostrar("");
+    mostrar("Saldo inicial:     ", inicial);
+    mostrar("Total aportado:    ", totalAportado);
+    mostrar("Intereses generados:", finalRecursivo - inicial - totalAportado);
+    mostrar("Saldo final:       ", finalRecursivo);
+    mostrar("");
+    mostrar("============================================");
+}
