@@ -3,7 +3,7 @@
 
 Provee el runtime de salida (kipu_imprimir_*) como funciones de Python expuestas por ctypes,
 de modo que el mismo IR funciona en Windows, Linux y macOS sin depender de printf.
-Para un ejecutable nativo se usa runtime/kipu_runtime.c (Hito 3).
+Para un ejecutable nativo opcional se usa runtime/kipu_runtime.c.
 """
 from __future__ import annotations
 

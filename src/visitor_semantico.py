@@ -22,6 +22,7 @@ DESCRIPCION_ERRORES = {
     "SEM-12": "Porcentaje fuera de rango",
     "SEM-13": "División entre cero",
     "SEM-14": "Regla sin valor usada en una expresión",
+    "SEM-15": "Regla declarada fuera del ámbito global",
 }
 
 
@@ -222,8 +223,10 @@ class VisitorSemantico(KipuVisitor):
         ctx.simbolo = self._declarar(self._simbolo(nombre, "regla", tipo, ctx.ID(), parametros), ctx.ID())
         ctx.registrada = True
 
-    # Obtiene nombres y símbolos desde ANTLR y entrega parámetros simples al Builder.
+    # Revisa los parámetros, el cuerpo y los retornos de una regla.
     def visitRegla(self, ctx):
+        if self.tabla.actual is not self.tabla.global_:
+            self._error("SEM-15", ctx.ID(), "Las reglas solo pueden declararse en el ámbito global.")
         if not hasattr(ctx, "registrada"):
             self._registrar_regla(ctx)
         anterior = self.regla_actual

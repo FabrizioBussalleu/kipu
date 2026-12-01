@@ -70,7 +70,8 @@ Ejecutable nativo (opcional, requiere Clang): `clang ejemplos/detracciones.ll ru
 | SEM-12 | Semántico | Porcentaje fuera de rango (0 % a 100 %) |
 | SEM-13 | Semántico | División entre cero literal |
 | SEM-14 | Semántico | Regla sin valor usada en una expresión |
-| GEN-01 | Generación | Fallo de generación LLVM (incluye reglas locales) |
+| SEM-15 | Semántico | Regla declarada fuera del ámbito global |
+| GEN-01 | Generación | Fallo de generación LLVM |
 
 ## Gramática
 

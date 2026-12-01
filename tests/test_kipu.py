@@ -187,7 +187,7 @@ class PruebasSemanticas(unittest.TestCase):
 
     # Comprueba este caso y señala un fallo si el resultado difiere del esperado.
     def test_cobertura_de_errores(self):
-        """Cada error semántico SEM-01 a SEM-14 tiene al menos dos casos de prueba negativos."""
+        """Cada error semántico SEM-01 a SEM-15 tiene al menos dos casos de prueba negativos."""
         conteo = {codigo: 0 for codigo in DESCRIPCION_ERRORES}
         for ruta in archivos("semantico", "invalidos"):
             for marca in esperado(ruta):
@@ -320,7 +320,7 @@ mostrar(fact(5)); aviso();'''
     mostrar(local());
 }'''
         res = compilar(codigo=codigo, hasta="llvm")
-        self.assertEqual(res.codigos(), ["GEN-01"])
+        self.assertEqual(res.codigos(), ["SEM-15"])
         self.assertIsNone(res.ir)
 
     # Comprueba este caso y señala un fallo si el resultado difiere del esperado.

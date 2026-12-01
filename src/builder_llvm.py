@@ -139,10 +139,13 @@ class LLVMBuilder:
     def condicion_para(self, simbolo, nombre, hasta, paso):
         actual = self.cargar(simbolo, nombre)
         ascendente = self.builder.icmp_signed(">", paso, ir.Constant(I64, 0))
-        return self.builder.select(
+        # Un paso cero no avanza: el ciclo realiza cero iteraciones.
+        limite = self.builder.select(
             ascendente,
             self.builder.icmp_signed("<=", actual, hasta),
             self.builder.icmp_signed(">=", actual, hasta))
+        paso_valido = self.builder.icmp_signed("!=", paso, ir.Constant(I64, 0))
+        return self.builder.and_(paso_valido, limite)
 
     # Incrementa el contador del ciclo con el paso indicado.
     def avanzar_para(self, simbolo, paso):

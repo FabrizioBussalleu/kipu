@@ -41,17 +41,30 @@ class PruebasIntegrales(unittest.TestCase):
 
         # Resultados calculados con céntimos: 2 pedidos = 50.10 + 9.02 + 2.00.
         # Tres pedidos = 75.15 + 13.53 + 3.00; convertir multiplica y redondea.
+        cabecera = ("SISTEMA DE FACTURACION KIPU\nCliente:\nCantidad de pedidos:\n"
+                    "Tasa de cambio a USD:\nCuenta activa (verdadero/falso):\n"
+                    "RESULTADO TRIBUTARIO\n")
         escenarios = [
             ("Ana\n2\n0.5\nverdadero\n",
-             "Cliente: Ana aprobado 61.12 PEN 30.56 USD 15.28 EUR\ncontrol 2 1 1.0 18% verdadero\n"),
+             "Subtotal: 50.10 PEN IGV: 9.02 PEN Gestion: 2.00 PEN\n"
+             "Cliente: Ana aprobado 61.12 PEN 30.56 USD 15.28 EUR\n"
+             "CONTROL INTERNO\nRevisados: 2 Pares: 1 Promedio: 1.0 Tasa IGV: 18% Activo: verdadero\n"),
             ("Luis\n0\n0.5\nverdadero\n",
-             "Cliente: Luis sin cobro 0.00 PEN\ncontrol 0 0 0.0 18% verdadero\n"),
+             "Subtotal: 0.00 PEN IGV: 0.00 PEN Gestion: 0.00 PEN\n"
+             "Cliente: Luis sin cobro 0.00 PEN\n"
+             "CONTROL INTERNO\nRevisados: 0 Pares: 0 Promedio: 0.0 Tasa IGV: 18% Activo: verdadero\n"),
             ("Sol\n3\n0.0\nfalso\n",
-             "Cliente: Sol sin cobro 91.68 PEN\ncontrol 3 1 1.5 18% falso\n"),
+             "Subtotal: 75.15 PEN IGV: 13.53 PEN Gestion: 3.00 PEN\n"
+             "Cliente: Sol sin cobro 91.68 PEN\n"
+             "CONTROL INTERNO\nRevisados: 3 Pares: 1 Promedio: 1.5 Tasa IGV: 18% Activo: falso\n"),
             ("Eva\n3\n0.0\nverdadero\n",
-             "Cliente: Eva sin cobro 91.68 PEN\ncontrol 3 1 1.5 18% verdadero\n"),
+             "Subtotal: 75.15 PEN IGV: 13.53 PEN Gestion: 3.00 PEN\n"
+             "Cliente: Eva sin cobro 91.68 PEN\n"
+             "CONTROL INTERNO\nRevisados: 3 Pares: 1 Promedio: 1.5 Tasa IGV: 18% Activo: verdadero\n"),
             ("Noe\n3\n0.25\nverdadero\n",
-             "Cliente: Noe aprobado 91.68 PEN 22.92 USD 22.92 EUR\ncontrol 3 1 1.5 18% verdadero\n"),
+             "Subtotal: 75.15 PEN IGV: 13.53 PEN Gestion: 3.00 PEN\n"
+             "Cliente: Noe aprobado 91.68 PEN 22.92 USD 22.92 EUR\n"
+             "CONTROL INTERNO\nRevisados: 3 Pares: 1 Promedio: 1.5 Tasa IGV: 18% Activo: verdadero\n"),
         ]
         entrada_original = sys.stdin
         try:
@@ -60,7 +73,7 @@ class PruebasIntegrales(unittest.TestCase):
                     sys.stdin = io.StringIO(entrada)
                     codigo, salida = ejecutar(resultado.ir, eco=False)
                     self.assertEqual(codigo, 0)
-                    self.assertEqual(salida, salida_esperada)
+                    self.assertEqual(salida, cabecera + salida_esperada)
         finally:
             sys.stdin = entrada_original
 
@@ -93,13 +106,31 @@ class PruebasIntegrales(unittest.TestCase):
                 self.assertEqual(obtenido, esperado)
                 for error in resultado.errores:
                     encontrados.add(error.codigo)
-        self.assertEqual(encontrados, {f"SEM-{numero:02d}" for numero in range(1, 15)})
+        self.assertEqual(encontrados, {f"SEM-{numero:02d}" for numero in range(1, 16)})
 
     def test_regla_local_informa_limitacion(self):
         codigo = "si (verdadero) { regla local(): entero { retornar 1; } mostrar(local()); }"
         resultado = compilar(codigo=codigo, hasta="llvm")
-        self.assertEqual(resultado.codigos(), ["GEN-01"])
+        self.assertEqual(resultado.codigos(), ["SEM-15"])
         self.assertIsNone(resultado.ir)
+
+    def test_pasos_positivos_negativos_y_cero(self):
+        # El paso cero debe salir del ciclo incluso cuando se calcula al ejecutar.
+        escenarios = [
+            ("1", "1", "3", "6\n"),
+            ("-1", "3", "1", "6\n"),
+            ("0", "1", "3", "0\n"),
+            ("2 - 2", "1", "3", "0\n"),
+        ]
+        for paso, inicio, fin, esperado in escenarios:
+            with self.subTest(paso=paso):
+                codigo = (f"var incremento: entero = {paso}; var suma: entero = 0; "
+                          f"para indice desde {inicio} hasta {fin} paso incremento {{ suma += indice; }} "
+                          "mostrar(suma);")
+                resultado = compilar(codigo=codigo, hasta="llvm")
+                self.assertEqual(resultado.errores, [])
+                verificar_ir(resultado.ir)
+                self.assertEqual(ejecutar(resultado.ir, eco=False), (0, esperado))
 
     def test_gramatica_y_28_derivaciones(self):
         self.assertEqual(verificar(os.path.join(RAIZ, "grammar", "Kipu.g4")), [])

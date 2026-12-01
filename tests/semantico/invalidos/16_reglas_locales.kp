@@ -1,0 +1,7 @@
+// espera: SEM-15@3 SEM-15@6
+si (verdadero) {
+    regla interna(): entero { retornar 1; }
+}
+{
+    regla otra(): entero { retornar 2; }
+}

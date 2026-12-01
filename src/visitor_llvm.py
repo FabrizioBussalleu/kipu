@@ -172,7 +172,7 @@ class LLVMVisitor(KipuVisitor):
             self.llvm.saltar(condicion)
         self.llvm.situarse_en(fin)
 
-    # Obtiene nombres y símbolos desde ANTLR y entrega parámetros simples al Builder.
+    # Obtiene los parámetros ANTLR de una regla global y entrega datos simples al Builder.
     def visitRegla(self, ctx):
         if not self.llvm.tiene_regla(ctx.simbolo):
             raise ErrorGeneracion(ctx, "Las reglas locales todavía no se generan en LLVM; declare la regla en el ámbito global.")

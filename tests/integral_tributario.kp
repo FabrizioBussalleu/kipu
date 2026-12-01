@@ -12,13 +12,18 @@ regla conIgv(base: monto<PEN>): monto<PEN> {
     retornar base + base * IGV;
 }
 
+mostrar("SISTEMA DE FACTURACION KIPU");
 var cliente: texto;
 var cantidad: entero;
 var tasa: decimal;
 var activo: booleano;
+mostrar("Cliente:");
 leer(cliente);
+mostrar("Cantidad de pedidos:");
 leer(cantidad);
+mostrar("Tasa de cambio a USD:");
 leer(tasa);
+mostrar("Cuenta activa (verdadero/falso):");
 leer(activo);
 
 // La revisión y el cálculo usan ambos tipos de ciclo del lenguaje.
@@ -34,6 +39,7 @@ para pedido desde 1 hasta cantidad paso 1 {
 }
 
 var bruto: monto<PEN> = conIgv(subtotal);
+var impuesto: monto<PEN> = bruto - subtotal;
 var comision: monto<PEN> = gestion(revisados);
 var total: monto<PEN> = bruto + comision;
 var promedio: decimal = cantidad / 2;
@@ -41,6 +47,8 @@ var etiqueta: texto = "Cliente: " + cliente;
 var bloqueado: booleano = no activo o cantidad == 0;
 
 // La condición protege el cálculo cuando no hay pedidos o la cuenta está inactiva.
+mostrar("RESULTADO TRIBUTARIO");
+mostrar("Subtotal:", subtotal, "IGV:", impuesto, "Gestion:", comision);
 si (no bloqueado y cantidad > 0 y total >= bruto y tasa != 0.0 y pendientes == 0) {
     var dolares: monto<USD> = convertir(total, USD, tasa);
     var euros: monto<EUR> = convertir(total, EUR, 0.25);
@@ -48,4 +56,5 @@ si (no bloqueado y cantidad > 0 y total >= bruto y tasa != 0.0 y pendientes == 0
 } sino {
     mostrar(etiqueta, "sin cobro", total);
 }
-mostrar("control", revisados, pares, promedio, IGV, activo);
+mostrar("CONTROL INTERNO");
+mostrar("Revisados:", revisados, "Pares:", pares, "Promedio:", promedio, "Tasa IGV:", IGV, "Activo:", activo);
