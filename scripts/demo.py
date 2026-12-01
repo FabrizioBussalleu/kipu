@@ -81,7 +81,7 @@ def compilar(ruta, opcion=None):
 def mostrar_menu():
     # Las mismas opciones se presentan después de cada ejecución.
     print("=" * 44)
-    print("           COMPILADOR KIPU 0.3.0")
+    print("              COMPILADOR KIPU")
     print("=" * 44)
     print("\nPROGRAMAS INTERACTIVOS\n")
     print("  1. Sistema de facturación tributaria")
