@@ -1,26 +1,27 @@
-# Representa los tipos Kipu y convierte montos y porcentajes a enteros escalados.
+# Define los tipos de Kipu y las escalas usadas para conservar céntimos y porcentajes.
 """Tipos y escalas del lenguaje Kipu, independientes del árbol sintáctico."""
 from dataclasses import dataclass
 from decimal import Decimal, ROUND_HALF_UP
 
 
+# dataclass genera constructor e igualdad por contenido: dos monto<PEN> son el mismo tipo.
+# frozen evita cambiar la moneda de un tipo después del análisis semántico.
 @dataclass(frozen=True)
-# Representa un tipo Kipu; dataclass aporta igualdad por valor e inmutabilidad.
 class Tipo:
     nombre: str
     moneda: str | None = None
 
-    # Devuelve una representación legible de este objeto.
+    # Devuelve el nombre del tipo; en montos incluye la moneda para los diagnósticos.
     def __str__(self):
         return f"monto<{self.moneda}>" if self.nombre == "monto" else self.nombre
 
     @property
-    # Indica si el tipo admite aritmética numérica común.
+    # Indica si entero o decimal pueden participar en la aritmética numérica común.
     def es_numerico(self):
         return self.nombre in ("entero", "decimal")
 
     @property
-    # Indica si el tipo representa dinero con moneda.
+    # Distingue el dinero de los demás números para exigir monedas compatibles.
     def es_monto(self):
         return self.nombre == "monto"
 
@@ -34,11 +35,12 @@ ESCALA_MONTO = 100
 ESCALA_PORCENTAJE = 10000
 
 
-# Crea y devuelve el tipo monto para la moneda indicada.
+# Recibe PEN, USD o EUR y devuelve un Tipo monto de esa moneda.
 def monto(moneda):
     return Tipo("monto", moneda)
 
 
-# Recibe Decimal y escala; devuelve un entero redondeado sin usar float.
+# Recibe un Decimal y la escala (100 para céntimos o la del porcentaje).
+# Devuelve un entero con redondeo half-up; evita que float altere un céntimo.
 def a_escala(valor: Decimal, escala: int) -> int:
     return int((valor * escala).quantize(Decimal(1), rounding=ROUND_HALF_UP))

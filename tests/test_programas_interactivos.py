@@ -1,4 +1,4 @@
-# Comprueba los dos programas interactivos con entradas y resultados verificables.
+# Prueba menús Kipu, finanzas y ahorro con datos conocidos y resultados independientes.
 import io
 import os
 import subprocess
@@ -17,7 +17,8 @@ AHORRO = os.path.join(RAIZ, "ejemplos", "ahorro_mensual.kp")
 
 
 def ejecutar_con_entrada(ir, entrada):
-    # El JIT recibe las mismas líneas que escribiría una persona en el menú.
+    # Recibe IR y líneas simuladas; devuelve código y salida sin imprimir en consola.
+    # Restaura stdin para no afectar las siguientes pruebas.
     anterior = sys.stdin
     try:
         sys.stdin = io.StringIO(entrada)
@@ -27,6 +28,7 @@ def ejecutar_con_entrada(ir, entrada):
 
 
 class PruebasProgramasInteractivos(unittest.TestCase):
+    # Ambos programas deben compilar y superar la verificación LLVM antes de comparar salidas.
     @classmethod
     def setUpClass(cls):
         cls.ir = {}
@@ -38,6 +40,7 @@ class PruebasProgramasInteractivos(unittest.TestCase):
             cls.ir[ruta] = resultado.ir
 
     def test_calculadora_operaciones_repetidas_y_salida(self):
+        # Un mismo JIT recorre interés, ambas conversiones, descuento, opción mala y salida.
         entrada = "1\n1000\n10%\n2\n2\n1\n100\n0.25\n2\n2\n10\n4\n3\n100\n10%\n99\n4\n"
         codigo, salida = ejecutar_con_entrada(self.ir[CALCULADORA], entrada)
         self.assertEqual(codigo, 0)
@@ -49,6 +52,7 @@ class PruebasProgramasInteractivos(unittest.TestCase):
             self.assertIn(resultado, salida)
 
     def test_calculadora_valores_financieros_invalidos(self):
+        # Valores negativos y tasa cero deben mostrar errores, sin precio final engañoso.
         entrada = "1\n-10\n10%\n-2\n2\n1\n-100\n0.25\n2\n2\n10\n0\n3\n-100\n10%\n4\n"
         codigo, salida = ejecutar_con_entrada(self.ir[CALCULADORA], entrada)
         self.assertEqual(codigo, 0)
@@ -58,24 +62,26 @@ class PruebasProgramasInteractivos(unittest.TestCase):
         self.assertNotIn("Precio final:", salida)
 
     def test_calculadora_direccion_inexistente_y_periodo_cero(self):
+        # La dirección inválida se informa; cero períodos produce interés cero.
         codigo, salida = ejecutar_con_entrada(self.ir[CALCULADORA], "2\n3\n1\n100\n10%\n0\n4\n")
         self.assertEqual(codigo, 0)
         self.assertIn("Direccion inexistente", salida)
         self.assertIn("Interes simple:      0.00 PEN", salida)
 
     def test_calculadora_porcentaje_fuera_de_rango(self):
+        # La lectura del porcentaje rechaza 101% antes de aceptar un descuento.
         with self.assertRaisesRegex(ValueError, "se esperaba porcentaje"):
             ejecutar_con_entrada(self.ir[CALCULADORA], "3\n100\n101%\n4\n")
 
     def test_interes_simple_redondea_una_vez(self):
-        # 0.05 x 3 x 50% = 0.075; el redondeo final debe ser 0.08 PEN.
+        # 0.05 x 3 x 50% = 0.075; redondear una sola vez produce 0.08 PEN.
         codigo, salida = ejecutar_con_entrada(self.ir[CALCULADORA], "1\n0.05\n50%\n3\n4\n")
         self.assertEqual(codigo, 0)
         self.assertIn("Interes simple:      0.08 PEN", salida)
         self.assertIn("Capital mas interes: 0.13 PEN", salida)
 
     def test_calculadora_tipo_incorrecto_termina_con_error(self):
-        # Verifica el código de salida del proceso completo, no solo la excepción del JIT.
+        # abc como capital debe dar código no cero y ocultar el interés provisional.
         with tempfile.TemporaryDirectory() as carpeta:
             proceso = subprocess.run(
                 [sys.executable, os.path.join(RAIZ, "src", "kipu.py"), CALCULADORA,
@@ -87,6 +93,8 @@ class PruebasProgramasInteractivos(unittest.TestCase):
         self.assertNotIn("Interes simple:", proceso.stdout)
 
     def test_ahorro_resultados_calculados_independientemente(self):
+        # Decimal calcula mes a mes fuera de Kipu: 100, 120, 142, con 22 de interés.
+        # Se compara esa cuenta independiente con las líneas producidas por el JIT.
         inicial = Decimal("100.00")
         aporte = Decimal("10.00")
         tasa = Decimal("0.10")
@@ -106,6 +114,7 @@ class PruebasProgramasInteractivos(unittest.TestCase):
         self.assertIn("Saldo final:        142.00 PEN", salida)
 
     def test_ahorro_cero_meses_y_limites(self):
+        # Cero meses conserva el saldo; negativos y más de 36 no muestran resumen.
         codigo, salida = ejecutar_con_entrada(self.ir[AHORRO], "100\n10\n10%\n0\n")
         self.assertEqual(codigo, 0)
         self.assertIn("Saldo final:        100.00 PEN", salida)
@@ -118,6 +127,7 @@ class PruebasProgramasInteractivos(unittest.TestCase):
                 self.assertNotIn("Saldo final:", salida)
 
     def test_ahorro_tipos_incorrectos(self):
+        # Cada lectura conserva el tipo esperado en el error: monto, porcentaje o entero.
         for entrada, tipo in (("100\nabc\n10%\n2\n", "monto"),
                               ("100\n10\n101%\n2\n", "porcentaje"),
                               ("100\n10\n10%\nabc\n", "entero")):

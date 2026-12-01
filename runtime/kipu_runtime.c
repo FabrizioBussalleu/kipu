@@ -1,8 +1,9 @@
-// Implementa en C las funciones externas que el IR LLVM usa al crear un ejecutable nativo.
-// El JIT de ejecutor.py usa funciones equivalentes en Python.
+// Proporciona lectura, escritura y textos para una compilación nativa opcional.
+// El JIT habitual usa funciones equivalentes en src/ejecutor.py, no este archivo.
+// La creación y ejecución de un binario nativo siguen pendientes de verificación.
 /*
  * Runtime de Kipu para ejecutables nativos.
- * Implementa la entrada y salida que invoca src/visitor_llvm.py.
+ * Implementa las funciones de entrada y salida declaradas en src/builder_llvm.py.
  *
  * Compilación nativa (requiere clang):
  *   python src/kipu.py programa.kp --llvm programa.ll
@@ -19,7 +20,8 @@
 
 static const char *MONEDAS[] = {"PEN", "USD", "EUR"};
 
-// Reciben valores LLVM y escriben su representación visible sin cambiar la escala interna.
+// El IR entrega enteros escalados: dinero en céntimos y porcentajes en su escala.
+// Estas funciones solo dan formato para la consola; no cambian los cálculos LLVM.
 // Escribe un entero de 64 bits en la salida.
 void kipu_imprimir_entero(int64_t v) { printf("%lld", (long long)v); }
 
@@ -63,7 +65,8 @@ void kipu_imprimir_fin_linea(void) { putchar('\n'); }
 // Devuelve 1 cuando ambos textos son iguales.
 int32_t kipu_texto_igual(const char *a, const char *b) { return strcmp(a, b) == 0; }
 
-// Los textos concatenados permanecen vivos hasta el final para evitar punteros inválidos.
+// El código LLVM conserva punteros a textos concatenados. Por eso cada buffer
+// debe seguir vivo hasta que termine el programa y se limpie esta lista.
 /* Los textos dinámicos permanecen vivos hasta que termina el programa. */
 struct CadenaDinamica {
     char *datos;
@@ -71,7 +74,8 @@ struct CadenaDinamica {
 };
 static struct CadenaDinamica *cadenas = NULL;
 
-// Libera los textos dinámicos al terminar el programa.
+// atexit llama esta función al finalizar; free libera primero el texto y luego
+// su nodo para no dejar memoria reservada por las concatenaciones.
 static void liberar_cadenas(void) {
     // Recorre la lista de buffers y libera cada texto y su nodo.
     while (cadenas != NULL) {
@@ -82,7 +86,8 @@ static void liberar_cadenas(void) {
     }
 }
 
-// Reserva y registra un buffer de texto; devuelve su dirección.
+// Recibe los bytes necesarios y devuelve la dirección de un buffer nuevo.
+// malloc reserva el nodo y los datos; atexit registra una sola limpieza final.
 static char *nueva_cadena(size_t tam) {
     // Registra una sola limpieza final y reserva espacio para un texto nuevo.
     static int limpieza_registrada = 0;
@@ -116,7 +121,8 @@ static void error_entrada(const char *detalle) {
     exit(1);
 }
 
-// Lee una línea completa en el buffer disponible.
+// Recibe buffer y capacidad; lee una línea o termina con error si falta entrada.
+// Descarta el salto final y rechaza líneas que no caben en el buffer.
 static void kipu_linea(char *texto, size_t capacidad) {
     if (!fgets(texto, (int)capacidad, stdin)) error_entrada("no se recibió una línea");
     size_t largo = strcspn(texto, "\r\n");
@@ -137,9 +143,10 @@ static void fin_numero(const char *fin) {
 }
 
 /* Conversión decimal exacta a centésimos con redondeo half-up. */
-// Convierte texto decimal a entero escalado con redondeo controlado.
+// Recibe texto y una marca de porcentaje; devuelve céntimos o porcentaje escalado.
+// Lee dígitos sin float para que el redondeo de centésimos sea reproducible.
 static int64_t leer_centesimos(const char *texto, int porcentaje) {
-    // Lee una cantidad decimal como entero escalado para conservar céntimos exactos.
+    // Separa parte entera y decimales; el tercer decimal decide el redondeo.
     const unsigned char *cursor = (const unsigned char *)texto;
     while (isspace(*cursor)) cursor++;
     int negativo = *cursor == '-';
@@ -213,7 +220,8 @@ int32_t kipu_leer_booleano(void) {
     error_entrada("se esperaba verdadero o falso");
     return 0;
 }
-// Lee texto y devuelve un buffer válido hasta finalizar el programa.
+// Copia la entrada a memoria propia: el buffer local dejaría de existir al retornar.
+// El texto devuelto permanece válido hasta que atexit libere las cadenas.
 char *kipu_leer_texto(void) {
     char texto[4096]; kipu_linea(texto, sizeof texto);
     size_t tam = strlen(texto) + 1;

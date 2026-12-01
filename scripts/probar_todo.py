@@ -1,4 +1,4 @@
-# Ejecuta todas las pruebas de Kipu desde Windows y muestra un resumen numérico.
+# Ejecuta la presentación detallada y luego la suite unittest completa en Windows.
 import os
 import sys
 import unittest
@@ -6,6 +6,7 @@ from presentar_pruebas import presentar
 
 
 def main():
+    # Devuelve cero solo cuando pasan tanto los casos detallados como unittest.
     try:
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     except AttributeError:
@@ -13,7 +14,7 @@ def main():
     # La vista detallada usa programas reales; --paso detiene la explicación por grupos.
     paso_a_paso = "--paso" in sys.argv
     casos_aprobados = presentar(paso_a_paso)
-    # discover conserva las pruebas anteriores y añade las verificaciones de cobertura.
+    # discover encuentra todas las clases de tests sin enumerarlas manualmente.
     raiz = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     carpeta = os.path.join(raiz, "tests")
     pruebas = unittest.defaultTestLoader.discover(carpeta)

@@ -1,4 +1,5 @@
-# Verifica el IR y lo ejecuta con MCJIT; ctypes conecta las funciones Kipu con Python.
+# Verifica y ejecuta el IR mediante JIT: compila en memoria al iniciar el programa.
+# llvmlite.binding controla LLVM y ctypes permite que el IR llame a funciones Python.
 """Ejecución JIT del LLVM IR generado para Kipu, usando llvmlite (MCJIT).
 
 Provee el runtime de salida (kipu_imprimir_*) como funciones de Python expuestas por ctypes,
@@ -18,7 +19,7 @@ MONEDAS = ["PEN", "USD", "EUR"]
 _inicializado = False
 
 
-# Inicializa una sola vez el destino LLVM de la máquina local.
+# Prepara el procesador y ensamblador locales una sola vez para las ejecuciones JIT.
 def _inicializar() -> None:
     global _inicializado
     if _inicializado:
@@ -64,18 +65,20 @@ def formato_decimal(x: float) -> str:
     return s
 
 
-# Mantiene vivos los callbacks de ctypes y los textos que consume el programa JIT.
+# El IR llama a funciones con nombres kipu_*; esta clase aporta sus versiones Python.
+# Los callbacks de ctypes exponen direcciones invocables por LLVM y deben seguir vivos.
 class Runtime:
     """Implementa las funciones kipu_imprimir_* y acumula la salida."""
 
-    # Prepara el estado que usará esta instancia durante su fase.
+    # eco decide si se imprime al usuario; salida conserva el texto para las pruebas.
+    # errores_entrada registra todos los valores inválidos antes de terminar el JIT.
     def __init__(self, eco: bool = True):
         self.salida: list[str] = []
         self.eco = eco
         self._cadenas = []
         self.errores_entrada = []
         self._mostrado = 0
-        # ctypes convierte métodos Python en direcciones invocables desde el IR.
+        # Cada firma declara el tipo de argumentos y retorno que LLVM espera.
         funciones_runtime = {
             "kipu_imprimir_entero": (ctypes.CFUNCTYPE(None, ctypes.c_int64), self.imprimir_entero),
             "kipu_imprimir_decimal": (ctypes.CFUNCTYPE(None, ctypes.c_double), self.imprimir_decimal),
@@ -94,45 +97,46 @@ class Runtime:
             "kipu_leer_booleano": (ctypes.CFUNCTYPE(ctypes.c_int32), self.leer_booleano),
             "kipu_leer_texto": (ctypes.CFUNCTYPE(ctypes.c_void_p), self.leer_texto),
         }
-        # Conservar referencias evita que Python libere callbacks que LLVM todavía usa.
+        # add_symbol une cada nombre declarado en el IR con la dirección del callback.
+        # _refs evita que Python libere el callback mientras el código JIT lo usa.
         self._refs = []                   # mantiene vivos los callbacks
         for nombre, (prototipo, funcion) in funciones_runtime.items():
             callback = prototipo(funcion)
             self._refs.append(callback)
             llvm.add_symbol(nombre, ctypes.cast(callback, ctypes.c_void_p).value)
 
-    # Recibe un valor y agrega su representación a la salida del programa.
+    # Recibe un i64 del IR y añade sus dígitos decimales a la salida pendiente.
     def imprimir_entero(self, valor):
         self._w(str(valor))
 
-    # Recibe un valor y agrega su representación a la salida del programa.
+    # Recibe un double y lo formatea sin ceros finales innecesarios.
     def imprimir_decimal(self, valor):
         self._w(formato_decimal(valor))
 
-    # Recibe un valor y agrega su representación a la salida del programa.
+    # Recibe céntimos y código de moneda; muestra dos decimales y PEN/USD/EUR.
     def imprimir_monto(self, centimos, moneda):
         self._w(formato_monto(centimos, moneda))
 
-    # Recibe un valor y agrega su representación a la salida del programa.
+    # Recibe el porcentaje escalado y lo convierte al texto visible con %.
     def imprimir_porcentaje(self, valor):
         self._w(formato_porcentaje(valor))
 
-    # Recibe un valor y agrega su representación a la salida del programa.
+    # Recibe 0 o 1 de LLVM y añade falso o verdadero, respectivamente.
     def imprimir_booleano(self, valor):
         if valor:
             self._w("verdadero")
         else:
             self._w("falso")
 
-    # Recibe un valor y agrega su representación a la salida del programa.
+    # Recibe bytes UTF-8 del programa JIT y añade su texto decodificado.
     def imprimir_texto(self, texto):
         self._w(texto.decode("utf-8"))
 
-    # Recibe un valor y agrega su representación a la salida del programa.
+    # Inserta un espacio entre argumentos de mostrar, sin terminar la línea.
     def imprimir_separador(self):
         self._w(" ")
 
-    # Recibe un valor y agrega su representación a la salida del programa.
+    # Termina una llamada mostrar añadiendo el salto de línea pendiente.
     def imprimir_fin_linea(self):
         self._w("\n")
 
@@ -169,12 +173,13 @@ class Runtime:
         texto = self._leer(str, "", "texto")
         return self._guardar_cadena(texto.encode("utf-8"))
 
-    # Acumula la salida hasta poder mostrarla sin resultados provisionales.
+    # Acumula todo texto producido por mostrar; no lo imprime de inmediato.
     def _w(self, texto: str) -> None:
         self.salida.append(texto)
 
+    # Imprime únicamente el texto nuevo cuando eco está activo; _mostrado evita repetirlo.
     def mostrar_salida(self):
-        # Antes de leer, muestra solo las solicitudes acumuladas hasta ese punto.
+        # Antes de leer aparecen los mensajes que piden datos al usuario.
         if self.eco:
             sys.stdout.write("".join(self.salida[self._mostrado:]))
             sys.stdout.flush()
@@ -233,10 +238,12 @@ class Runtime:
             raise ValueError("Se esperaba 'verdadero' o 'falso'.")
         return int(valor == "verdadero")
 
-    # Lee una línea, convierte su tipo y conserva el error para informar al salir del JIT.
+    # Recibe conversor, valor provisional y nombre del tipo; devuelve el dato convertido.
+    # Si falla, registra valor y tipo y usa el provisional para alcanzar otras lecturas.
     def _leer(self, convertir, defecto, tipo_esperado):
         if self.errores_entrada:
-            # Tras un error se ocultan los cálculos provisionales, pero se sigue pidiendo entrada.
+            # Tras un error, los cálculos con valores provisionales no se presentan como válidos.
+            # Un pedido genérico permite completar las lecturas que faltan.
             if self.eco:
                 print(f"Ingrese un valor de tipo {tipo_esperado}:")
         else:
@@ -257,7 +264,8 @@ class Runtime:
         return "".join(self.salida)
 
 
-# Analiza el texto LLVM y verifica su validez antes de ejecutarlo.
+# Recibe IR textual, lo analiza y pide a LLVM verificar tipos, bloques y saltos.
+# Devuelve el módulo comprobado; un IR inválido no debe llegar a MCJIT.
 def verificar_ir(codigo_ir: str):
     _inicializar()
     modulo = llvm.parse_assembly(codigo_ir)
@@ -265,7 +273,8 @@ def verificar_ir(codigo_ir: str):
     return modulo
 
 
-# Recibe IR, enlaza callbacks con MCJIT y devuelve código de salida y texto producido.
+# Recibe IR y eco; devuelve el código que retornó main y el texto de salida.
+# MCJIT compila el módulo en memoria y permite llamar a main mediante ctypes.
 def ejecutar(codigo_ir: str, eco: bool = True) -> tuple[int, str]:
     """Compila el IR con MCJIT, ejecuta main() y devuelve (código de salida, salida estándar)."""
     _inicializar()
@@ -277,6 +286,7 @@ def ejecutar(codigo_ir: str, eco: bool = True) -> tuple[int, str]:
     modulo.triple = triple
     destino = llvm.Target.from_triple(triple).create_target_machine()
     # MCJIT compila el IR en memoria y obtiene la dirección de main sin crear un EXE.
+    # CFUNCTYPE convierte esa dirección en una función llamable desde Python.
     with llvm.create_mcjit_compiler(modulo, destino) as motor:
         motor.finalize_object()
         motor.run_static_constructors()
@@ -284,6 +294,7 @@ def ejecutar(codigo_ir: str, eco: bool = True) -> tuple[int, str]:
         main = ctypes.CFUNCTYPE(ctypes.c_int32)(direccion)
         codigo = main()
     if runtime.errores_entrada:
+        # No se libera la salida provisional: el driver informa todos los errores y sale con 1.
         detalles = "\n".join(runtime.errores_entrada)
         raise ValueError(f"Entrada Kipu inválida:\n{detalles}")
     runtime.mostrar_salida()

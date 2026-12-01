@@ -1,15 +1,19 @@
-// Calculadora interactiva: el menú, las decisiones y los cálculos se ejecutan en Kipu.
-// Las tasas de cambio indican unidades de la moneda de destino por una unidad de origen.
+// El menú, la lectura y los tres cálculos viven en Kipu; Python solo inicia el programa.
+// La tasa de cambio expresa moneda de destino por una unidad de la moneda de origen.
 
 regla interesSimple(capital: monto<PEN>, tasa: porcentaje, periodos: entero): monto<PEN> {
+    // Recibe capital, tasa por período y número de períodos; devuelve el interés.
+    // Multiplica períodos antes del porcentaje para redondear a céntimos una sola vez.
     retornar capital * periodos * tasa;
 }
 
 regla precioFinal(precio: monto<PEN>, descuento: porcentaje): monto<PEN> {
+    // Recibe precio y descuento y devuelve el monto que queda por pagar.
     retornar precio - precio * descuento;
 }
 
-// La lectura de texto devuelve vacío ante EOF; así el menú puede terminar sin repetirse.
+// leer sobre texto devuelve vacío ante EOF; el menú lo usa para salir sin repetirse.
+// Un ENTER vacío tiene el mismo resultado porque Kipu no distingue ambos casos.
 var opcion: texto = "0";
 mientras (opcion != "4") {
     mostrar("============================================");
@@ -26,6 +30,7 @@ mientras (opcion != "4") {
     mostrar("");
 
     si (opcion == "") {
+        // El runtime informará el EOF al terminar; esta asignación evita otro ciclo.
         mostrar("No se recibio una opcion. Fin de la calculadora.");
         opcion = "4";
     } sino si (opcion == "1") {
@@ -46,6 +51,7 @@ mientras (opcion != "4") {
         leer(periodos);
         mostrar("");
         si (capital < 0.00 PEN o periodos < 0) {
+            // Una tasa fuera de 0 a 100 ya es rechazada por la lectura de porcentaje.
             mostrar("--------------------------------------------");
             mostrar("ERROR EN LOS DATOS");
             mostrar("Error: el capital y los periodos no pueden ser negativos.");
@@ -75,6 +81,7 @@ mientras (opcion != "4") {
         leer(direccion);
         mostrar("");
         si (direccion == 1) {
+            // La tasa multiplica PEN por USD/PEN para obtener USD.
             mostrar("Importe en PEN:");
             var soles: monto<PEN>;
             leer(soles);
@@ -97,6 +104,7 @@ mientras (opcion != "4") {
                 mostrar("Equivalente:        ", convertir(soles, USD, dolaresPorSol));
             }
         } sino si (direccion == 2) {
+            // Para volver a PEN se pide otra tasa: PEN recibidos por cada USD.
             mostrar("Importe en USD:");
             var dolares: monto<USD>;
             leer(dolares);
@@ -106,6 +114,7 @@ mientras (opcion != "4") {
             leer(solesPorDolar);
             mostrar("");
             si (dolares < 0.00 USD o solesPorDolar <= 0.0) {
+                // No se muestra una conversión cuando el importe o la tasa no son válidos.
                 mostrar("--------------------------------------------");
                 mostrar("ERROR EN LOS DATOS");
                 mostrar("Error: el importe no puede ser negativo y la tasa debe ser positiva.");

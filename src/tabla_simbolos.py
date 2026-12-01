@@ -1,12 +1,16 @@
-# Guarda declaraciones por ámbito para resolver nombres durante el análisis semántico.
+# Organiza las declaraciones que el Visitor semántico necesita para resolver cada nombre.
 """Símbolos y ámbitos del análisis semántico de Kipu."""
 from dataclasses import dataclass, field
 from tipos_kipu import Tipo
 
 
+# Un símbolo representa una variable, constante, parámetro, contador o regla declarada.
+# dataclass crea el constructor; eq=False conserva la identidad de cada declaración,
+# incluso si otra declaración tiene el mismo nombre y tipo en un ámbito distinto.
 @dataclass(eq=False)
-# Describe una declaración; dataclass guarda sus datos sin escribir un constructor manual.
 class Simbolo:
+    # La posición permite señalar la declaración original en un diagnóstico.
+    # parametros contiene los tipos esperados cuando el símbolo es una regla.
     nombre: str
     categoria: str
     tipo: Tipo | None
@@ -16,18 +20,21 @@ class Simbolo:
     ambito: str = ""
 
 
+# Cada ámbito tiene su propio diccionario de nombres y una referencia al padre.
+# Así, una variable local puede ocultar otra externa sin cambiar su registro.
 @dataclass
-# Agrupa símbolos locales y apunta al ámbito padre para resolver nombres.
 class Ambito:
     nombre: str
     padre: "Ambito | None"
     simbolos: dict = field(default_factory=dict)
 
-    # Busca solo en el ámbito actual para detectar redeclaraciones.
+    # Recibe un nombre y devuelve su símbolo local, o None si no existe aquí.
+    # El Visitor usa esta búsqueda para impedir dos declaraciones en el mismo bloque.
     def buscar_local(self, nombre):
         return self.simbolos.get(nombre)
 
-    # Busca un nombre en el ámbito actual y luego en sus ámbitos padres.
+    # Recibe un nombre y devuelve la declaración visible más cercana, o None.
+    # Si no está en el bloque actual, sube por los padres hasta llegar al global.
     def buscar(self, nombre):
         ambito = self
         while ambito is not None:
@@ -37,19 +44,20 @@ class Ambito:
         return None
 
 
-# Controla el ámbito actual y permite abrir y cerrar bloques y reglas.
+# Mantiene el ámbito desde el que el Visitor está analizando el programa.
 class TablaSimbolos:
-    # Prepara el estado que usará esta instancia durante su fase.
+    # Comienza en el ámbito global y conserva todos los ámbitos para inspección.
     def __init__(self):
         self.global_ = Ambito("global", None)
         self.actual = self.global_
         self.todos = [self.global_]
 
-    # Crea un ámbito hijo para un bloque, ciclo o regla.
+    # Recibe el nombre descriptivo de un bloque, ciclo o regla y lo abre como hijo.
+    # Las declaraciones nuevas se guardarán aquí hasta que se cierre el ámbito.
     def abrir(self, nombre):
         self.actual = Ambito(nombre, self.actual)
         self.todos.append(self.actual)
 
-    # Vuelve al ámbito padre cuando termina un bloque.
+    # Recupera el padre al terminar el bloque; sus símbolos locales dejan de ser visibles.
     def cerrar(self):
         self.actual = self.actual.padre

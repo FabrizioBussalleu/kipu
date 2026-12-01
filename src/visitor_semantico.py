@@ -1,4 +1,4 @@
-# Comprueba tipos, ámbitos y reglas sobre el árbol ANTLR antes de generar LLVM.
+# Recorre el árbol de ANTLR para comprobar nombres, tipos y reglas antes de crear LLVM.
 """Análisis semántico directamente sobre contextos del parser ANTLR."""
 from decimal import Decimal
 
@@ -7,6 +7,8 @@ from errores import ErrorCompilacion
 from tipos_kipu import Tipo, ENTERO, DECIMAL, PORCENTAJE, BOOLEANO, TEXTO, monto
 from tabla_simbolos import Simbolo, TablaSimbolos
 
+# Cada código SEM identifica una causa; las pruebas comprueban los quince diagnósticos.
+# El Visitor acumula varios errores para mostrarlos juntos con línea y columna.
 DESCRIPCION_ERRORES = {
     "SEM-01": "Identificador no declarado",
     "SEM-02": "Identificador redeclarado en el mismo ámbito",
@@ -31,15 +33,18 @@ def ubicacion_error(error):
     return error.linea, error.columna
 
 
-# Visita el árbol para anotar tipos y símbolos y acumular errores sin generar código.
+# KipuVisitor llama al método visit correspondiente al tipo de nodo del árbol.
+# Este Visitor no ejecuta instrucciones: valida cada nodo y le añade tipo_kipu o
+# simbolo para que LLVMVisitor pueda generar código sin repetir las búsquedas.
 class VisitorSemantico(KipuVisitor):
-    # Prepara el estado que usará esta instancia durante su fase.
+    # Crea la tabla de ámbitos, la lista de diagnósticos y la regla en revisión.
     def __init__(self):
         self.tabla = TablaSimbolos()
         self.errores = []
         self.regla_actual = None
 
-    # Agrega un error semántico con código, posición y mensaje.
+    # Recibe código, nodo y explicación; toma del nodo su línea y columna.
+    # El driver mostrará luego el diagnóstico sin detener esta visita.
     def _error(self, codigo, ctx, mensaje):
         tok = ctx.getSymbol() if hasattr(ctx, "getSymbol") else ctx.start
         self.errores.append(ErrorCompilacion("SEM", codigo, tok.line, tok.column + 1, mensaje))
@@ -55,13 +60,14 @@ class VisitorSemantico(KipuVisitor):
         self.tabla.actual.simbolos[simbolo.nombre] = simbolo
         return simbolo
 
-    # Crea un símbolo a partir de nombre, tipo y posición del contexto.
+    # Recibe nombre, categoría, tipo y nodo; devuelve el símbolo con su ubicación.
     def _simbolo(self, nombre, categoria, tipo, ctx, parametros=None):
         tok = ctx.getSymbol() if hasattr(ctx, "getSymbol") else ctx.start
         return Simbolo(nombre, categoria, tipo, tok.line, tok.column + 1, parametros or [])
 
     @staticmethod
-    # Indica si un valor puede asignarse al tipo de destino.
+    # Recibe tipos de destino y origen; permite el mismo tipo o entero hacia decimal.
+    # None evita diagnósticos repetidos cuando otra expresión ya produjo un error.
     def compatible(destino, origen):
         if destino is None or origen is None:
             return True
@@ -78,7 +84,7 @@ class VisitorSemantico(KipuVisitor):
         else:
             self._error(codigo, ctx, f"Tipos incompatibles: no se puede asignar {origen} a {descripcion} de tipo {destino}.")
 
-    # Visita cada sentencia de una lista recursiva ANTLR.
+    # Recibe la lista recursiva de sentencias y visita cada nodo en orden.
     def _sentencias(self, lista):
         while lista.sentencia() is not None:
             self.visit(lista.sentencia())
@@ -106,7 +112,8 @@ class VisitorSemantico(KipuVisitor):
                 cola = cola.argumentosCola()
         return resultado
 
-    # Recorre el programa; registra reglas antes de generar el código de cada sentencia.
+    # Recibe el programa completo; registra primero las firmas de reglas globales.
+    # Así una regla puede llamarse recursivamente o antes de aparecer en el archivo.
     def visitPrograma(self, ctx):
         # Las reglas globales se registran antes de revisar llamadas entre ellas.
         lista = ctx.listaSentencias()
@@ -118,24 +125,25 @@ class VisitorSemantico(KipuVisitor):
         self._sentencias(ctx.listaSentencias())
         self.errores.sort(key=ubicacion_error)
 
-    # Recibe el contexto de sentencia, comprueba sus tipos y devuelve el tipo cuando corresponde.
+    # La sentencia envuelve una construcción concreta; visita ese hijo y devuelve su resultado.
     def visitSentencia(self, ctx):
         return self.visit(ctx.getChild(0))
 
-    # Recibe el contexto de bloque, comprueba sus tipos y devuelve el tipo cuando corresponde.
+    # Abre un ámbito para las declaraciones del bloque y lo cierra al terminar.
     def visitBloque(self, ctx):
         # Al salir se recupera el ámbito padre y dejan de verse sus símbolos locales.
         self.tabla.abrir(f"bloque (línea {ctx.start.line})")
         self._sentencias(ctx.listaSentencias())
         self.tabla.cerrar()
 
-    # Recibe el contexto de tipo, comprueba sus tipos y devuelve el tipo cuando corresponde.
+    # Convierte el tipo escrito en Kipu en un objeto Tipo, incluyendo su moneda.
     def visitTipo(self, ctx):
         if ctx.MONTO():
             return monto(ctx.MONEDA().getText())
         return Tipo(ctx.getText())
 
-    # Recibe el contexto de declaracion, comprueba sus tipos y devuelve el tipo cuando corresponde.
+    # Comprueba el valor inicial y registra variable o constante en el ámbito actual.
+    # Deja el símbolo en ctx para que LLVMVisitor sepa dónde guardar el valor.
     def visitDeclaracion(self, ctx):
         tipo = self.visit(ctx.tipo())
         if ctx.CONST():
@@ -148,7 +156,8 @@ class VisitorSemantico(KipuVisitor):
             self._asignable(tipo, self.visit(valor), valor, f"'{ctx.ID().getText()}'")
         ctx.simbolo = self._declarar(self._simbolo(ctx.ID().getText(), categoria, tipo, ctx.ID()), ctx.ID())
 
-    # Recibe el contexto de asignacion, comprueba sus tipos y devuelve el tipo cuando corresponde.
+    # Resuelve el nombre, rechaza constantes y valida el tipo del nuevo valor.
+    # En += y -= se comprueba también que el operador tenga sentido para ambos tipos.
     def visitAsignacion(self, ctx):
         tipo_valor = self.visit(ctx.expresion())
         nombre = ctx.ID().getText()
@@ -174,7 +183,7 @@ class VisitorSemantico(KipuVisitor):
         if tipo is not None and tipo != BOOLEANO:
             self._error("SEM-06", ctx, f"La condición de '{donde}' debe ser booleana; se recibió {tipo}.")
 
-    # Recorre condiciones y ramas; solicita bloques y saltos al Builder.
+    # Revisa cada condición de si/sino si y sus bloques; no genera saltos LLVM aquí.
     def visitSeleccion(self, ctx):
         actual = ctx
         primera = True
@@ -195,7 +204,8 @@ class VisitorSemantico(KipuVisitor):
             actual = cola.seleccion()
             primera = False
 
-    # Recorre mientras/para y conecta condición, cuerpo y salida mediante bloques.
+    # Mientras exige booleano; para exige enteros en inicio, fin y paso.
+    # El contador vive solo dentro del ámbito del ciclo y queda anotado para LLVM.
     def visitIteracion(self, ctx):
         if ctx.MIENTRAS():
             self._condicion(ctx.expresion(0), "mientras")
@@ -223,7 +233,7 @@ class VisitorSemantico(KipuVisitor):
         ctx.simbolo = self._declarar(self._simbolo(nombre, "regla", tipo, ctx.ID(), parametros), ctx.ID())
         ctx.registrada = True
 
-    # Revisa los parámetros, el cuerpo y los retornos de una regla.
+    # Exige ámbito global (SEM-15), abre un ámbito para parámetros y comprueba retornos.
     def visitRegla(self, ctx):
         if self.tabla.actual is not self.tabla.global_:
             self._error("SEM-15", ctx.ID(), "Las reglas solo pueden declararse en el ámbito global.")
@@ -266,7 +276,8 @@ class VisitorSemantico(KipuVisitor):
             return self._retorna_siempre(cola.bloque().listaSentencias())
         return self._seleccion_retorna(cola.seleccion())
 
-    # Recibe el contexto de retorno, comprueba sus tipos y devuelve el tipo cuando corresponde.
+    # Compara el valor retornado con el tipo declarado por la regla actual.
+    # También rechaza retornar fuera de una regla o devolver un valor inesperado.
     def visitRetorno(self, ctx):
         valor = ctx.valorRetorno().expresion()
         tipo_valor = self.visit(valor) if valor else None
@@ -285,11 +296,11 @@ class VisitorSemantico(KipuVisitor):
             detalle = "moneda distinta" if esperado.es_monto and tipo_valor.es_monto else "tipo distinto"
             self._error("SEM-08", valor, f"Valor de retorno incompatible ({detalle}): la regla '{nombre}' retorna {esperado} y se intenta retornar {tipo_valor}.")
 
-    # Recibe el contexto de llamadasentencia, comprueba sus tipos y devuelve el tipo cuando corresponde.
+    # Comprueba una llamada usada sola; no exige que la regla retorne un valor.
     def visitLlamadaSentencia(self, ctx):
         self._llamada(ctx.llamada(), False)
 
-    # Recibe el contexto de entradasalida, comprueba sus tipos y devuelve el tipo cuando corresponde.
+    # En mostrar revisa las expresiones; en leer exige una variable declarada y mutable.
     def visitEntradaSalida(self, ctx):
         if ctx.MOSTRAR():
             self.visit(ctx.expresion())
@@ -309,31 +320,32 @@ class VisitorSemantico(KipuVisitor):
         else:
             ctx.simbolo = simbolo
 
-    # Recibe el contexto de expresion, comprueba sus tipos y devuelve el tipo cuando corresponde.
+    # Revisa o y devuelve el tipo anotado por _binaria.
     def visitExpresion(self, ctx):
         return self._binaria(ctx)
 
-    # Recibe el contexto de conjuncion, comprueba sus tipos y devuelve el tipo cuando corresponde.
+    # Revisa y; ambos operandos deben ser booleanos.
     def visitConjuncion(self, ctx):
         return self._binaria(ctx)
 
-    # Recibe el contexto de igualdad, comprueba sus tipos y devuelve el tipo cuando corresponde.
+    # Comprueba igualdad o diferencia y devuelve el tipo booleano.
     def visitIgualdad(self, ctx):
         return self._binaria(ctx)
 
-    # Recibe el contexto de relacional, comprueba sus tipos y devuelve el tipo cuando corresponde.
+    # Comprueba comparaciones de orden y devuelve el tipo booleano.
     def visitRelacional(self, ctx):
         return self._binaria(ctx)
 
-    # Recibe el contexto de aritmetica, comprueba sus tipos y devuelve el tipo cuando corresponde.
+    # Comprueba suma y resta; delega la compatibilidad a _tipo_binario.
     def visitAritmetica(self, ctx):
         return self._binaria(ctx)
 
-    # Recibe el contexto de termino, comprueba sus tipos y devuelve el tipo cuando corresponde.
+    # Comprueba multiplicación, división y mod con la precedencia de la gramática.
     def visitTermino(self, ctx):
         return self._binaria(ctx)
 
-    # Comprueba operandos y anota el tipo de una expresión binaria.
+    # Recibe una expresión con operador; visita ambos lados y anota el tipo resultante.
+    # La división por un cero literal recibe SEM-13 antes de generar instrucciones.
     def _binaria(self, ctx):
         if ctx.getChildCount() == 1:
             tipo = self.visit(ctx.getChild(0))
@@ -355,7 +367,8 @@ class VisitorSemantico(KipuVisitor):
         ctx.tipo_kipu = tipo
         return tipo
 
-    # Reconoce un divisor cero literal sin evaluar expresiones generales.
+    # Baja por los nodos de precedencia hasta un literal y devuelve si vale cero.
+    # No ejecuta cálculos arbitrarios: solo detecta ceros escritos directamente.
     def _literal_cero(self, ctx):
         while ctx.getChildCount() == 1:
             if hasattr(ctx, "literal") and ctx.literal() is not None:
@@ -375,7 +388,7 @@ class VisitorSemantico(KipuVisitor):
             return Decimal(ctx.LIT_PORCENTAJE().getText()[:-1]) == 0
         return False
 
-    # Recibe el contexto de negacion, comprueba sus tipos y devuelve el tipo cuando corresponde.
+    # no exige booleano y deja BOOLEANO anotado para LLVMVisitor.
     def visitNegacion(self, ctx):
         if ctx.NO():
             tipo = self.visit(ctx.negacion())
@@ -386,7 +399,7 @@ class VisitorSemantico(KipuVisitor):
             ctx.tipo_kipu = self.visit(ctx.igualdad())
         return ctx.tipo_kipu
 
-    # Recibe el contexto de unario, comprueba sus tipos y devuelve el tipo cuando corresponde.
+    # El signo menos acepta números, montos y porcentajes; devuelve el mismo tipo.
     def visitUnario(self, ctx):
         if ctx.RESTA():
             tipo = self.visit(ctx.unario())
@@ -398,7 +411,8 @@ class VisitorSemantico(KipuVisitor):
         ctx.tipo_kipu = tipo
         return tipo
 
-    # Recibe el contexto de primario, comprueba sus tipos y devuelve el tipo cuando corresponde.
+    # Valida conversión, llamada, literal o identificador y devuelve su tipo.
+    # En convertir comprueba monto, tasa numérica y tasa cero literal.
     def visitPrimario(self, ctx):
         if ctx.CONVERTIR():
             origen = self.visit(ctx.expresion(0))
@@ -431,7 +445,7 @@ class VisitorSemantico(KipuVisitor):
         ctx.tipo_kipu = tipo
         return tipo
 
-    # Recibe el contexto de literal, comprueba sus tipos y devuelve el tipo cuando corresponde.
+    # Identifica el tipo del literal y rechaza porcentajes escritos fuera de 0 a 100.
     def visitLiteral(self, ctx):
         if ctx.numero():
             tipo = monto(ctx.MONEDA().getText())
@@ -451,7 +465,8 @@ class VisitorSemantico(KipuVisitor):
         ctx.tipo_kipu = tipo
         return tipo
 
-    # Comprueba existencia, cantidad y tipos de argumentos de una regla.
+    # Recibe llamada y contexto de uso; verifica firma, cantidad y tipos de argumentos.
+    # Si aparece en una expresión, la regla debe declarar valor de retorno.
     def _llamada(self, ctx, en_expresion):
         argumentos = self._argumentos(ctx.argumentos())
         tipos = [self.visit(arg) for arg in argumentos]
@@ -490,7 +505,9 @@ class VisitorSemantico(KipuVisitor):
         self._error("SEM-04", ctx, f"Tipos incompatibles: no se puede comparar {izquierda} con {derecha} usando '{op}'.")
         return BOOLEANO
 
-    # Determina el tipo permitido por operador y operandos, o registra un error.
+    # Recibe operador y tipos de ambos lados; devuelve el tipo del resultado.
+    # Montos de monedas diferentes no se mezclan sin convertir; un monto por
+    # porcentaje conserva su moneda y los tipos no admitidos producen SEM-04.
     def _tipo_binario(self, op, a, b, ctx):
         if a is None or b is None:
             return None

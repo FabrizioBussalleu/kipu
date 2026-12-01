@@ -1,4 +1,4 @@
-# Comprueba un programa tributario completo y diagnósticos de todas las fases.
+# Reúne pruebas integrales de tokens, programas tributarios, diagnósticos y derivaciones.
 import io
 import os
 import subprocess
@@ -35,6 +35,8 @@ def diagnosticos_esperados(ruta):
 
 
 class PruebasIntegrales(unittest.TestCase):
+    # El lexer debe reconocer al menos una muestra de cada categoría con nombre.
+    # La igualdad de conjuntos detecta tanto faltantes como categorías inesperadas.
     def test_categorias_de_tokens(self):
         # Una muestra de cada palabra, operador, delimitador y literal del lexer.
         fuente = ("var const entero decimal porcentaje booleano texto monto PEN USD EUR "
@@ -58,7 +60,8 @@ class PruebasIntegrales(unittest.TestCase):
         self.assertEqual(nombres, esperados)
 
     def test_varias_entradas_invalidas_sin_resultados_provisionales(self):
-        # El proceso completo debe informar cada valor inválido y salir con error.
+        # Tres datos mal escritos deben aparecer en un diagnóstico conjunto.
+        # El código no cero y la ausencia del resultado evitan validar cálculos provisionales.
         ruta = os.path.join(RAIZ, "tests", "integral_tributario.kp")
         compilador = os.path.join(RAIZ, "src", "kipu.py")
         with tempfile.TemporaryDirectory() as carpeta:
@@ -73,7 +76,8 @@ class PruebasIntegrales(unittest.TestCase):
         self.assertNotIn("RESULTADO TRIBUTARIO", proceso.stdout)
         self.assertNotIn("CONTROL INTERNO", proceso.stdout)
 
-    # Compila una sola vez el sistema de facturación y verifica su IR y sus salidas.
+    # Compila una vez y compara la salida completa de cinco estados de facturación.
+    # Incluye cuenta inactiva, cero pedidos y tasas cero y positiva.
     def test_facturacion_completa(self):
         ruta = os.path.join(RAIZ, "tests", "integral_tributario.kp")
         resultado = compilar(ruta=ruta, hasta="llvm")
@@ -148,7 +152,7 @@ class PruebasIntegrales(unittest.TestCase):
         finally:
             sys.stdin = entrada_original
 
-    # Los casos inválidos se compilan por separado para que cada fase informe su error.
+    # Los casos inválidos van separados para que un error no oculte otro diagnóstico.
     def test_errores_lexicos(self):
         for ruta in casos("lexico"):
             esperado = diagnosticos_esperados(ruta)
@@ -186,7 +190,8 @@ class PruebasIntegrales(unittest.TestCase):
         self.assertIsNone(resultado.ir)
 
     def test_pasos_positivos_negativos_y_cero(self):
-        # El paso cero debe salir del ciclo incluso cuando se calcula al ejecutar.
+        # El paso positivo y negativo recorren límites distintos; cero no debe iterar.
+        # También se prueba un cero calculado en ejecución, no solo un literal.
         escenarios = [
             ("1", "1", "3", "6\n"),
             ("-1", "3", "1", "6\n"),
@@ -204,6 +209,7 @@ class PruebasIntegrales(unittest.TestCase):
                 self.assertEqual(ejecutar(resultado.ir, eco=False), (0, esperado))
 
     def test_gramatica_y_28_derivaciones(self):
+        # L1-L6 no deben tener infracciones y las 28 derivaciones deben seguir la BNF.
         self.assertEqual(verificar(os.path.join(RAIZ, "grammar", "Kipu.g4")), [])
         reglas = producciones()
         cantidad = 0

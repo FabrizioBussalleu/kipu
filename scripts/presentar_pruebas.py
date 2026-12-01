@@ -1,4 +1,5 @@
-# Presenta casos reales de Kipu por etapas para explicarlos durante la sustentación.
+# Presenta fuentes, entradas, resultados y diagnósticos reales de cada grupo.
+# La comparación se hace con las expectativas de las pruebas, no con salidas inventadas.
 import io
 import os
 import subprocess
@@ -18,17 +19,20 @@ from verificar_gramatica import verificar
 
 
 def pausa(paso_a_paso):
+    # Recibe el modo; solo espera ENTER y limpia entre grupos en la vista guiada.
     if paso_a_paso:
         input("\nPresione ENTER para continuar al siguiente grupo...")
         os.system("cls")
 
 
 def fuente(ruta):
+    # Lee un archivo Kipu o .esperado en UTF-8 y devuelve su texto completo.
     with open(ruta, encoding="utf-8") as archivo:
         return archivo.read()
 
 
 def mostrar_grupo(titulo):
+    # Recibe el nombre de la etapa y abre visualmente sus casos.
     print("\n" + "=" * 44)
     print("       VALIDACIÓN DEL COMPILADOR KIPU")
     print("=" * 44)
@@ -37,6 +41,8 @@ def mostrar_grupo(titulo):
 
 def mostrar(nombre, funciones, codigo, entrada, esperado, obtenido, etapa, aprobado,
             grupo, diagnosticos="", rechazado="", programa_valido=False):
+    # Recibe los datos de un caso ya ejecutado y devuelve si fue aprobado.
+    # Un programa rechazado puede aprobar la prueba cuando coincide el diagnóstico.
     print("\n" + "=" * 44)
     print(f"GRUPO: {grupo}")
     print(f"Prueba: {nombre}")
@@ -66,6 +72,7 @@ def mostrar(nombre, funciones, codigo, entrada, esperado, obtenido, etapa, aprob
         print("-" * 44)
         print(diagnosticos)
     if not aprobado:
+        # Presenta cada línea diferente para ubicar el fallo sin ocultar la salida real.
         print("-" * 44)
         print("DIFERENCIAS ENTRE ESPERADO Y OBTENIDO")
         lineas_esperadas = esperado.splitlines()
@@ -88,6 +95,8 @@ def mostrar(nombre, funciones, codigo, entrada, esperado, obtenido, etapa, aprob
 
 
 def caso_error(ruta, etapa, funciones, grupo):
+    # Compila el caso negativo, compara código y línea con su cabecera especial.
+    # El texto completo del diagnóstico se presenta tal como lo produjo Kipu.
     codigo = fuente(ruta)
     esperado = codigo.splitlines()[0].split(":", 1)[1].split()
     resultado = compilar(ruta=ruta, hasta=etapa)
@@ -103,6 +112,8 @@ def caso_error(ruta, etapa, funciones, grupo):
 
 
 def presentar(paso_a_paso=False):
+    # Recorre los grupos y devuelve True solo si todos los casos mostrados coinciden.
+    # Cada programa LLVM se verifica y se ejecuta con entradas conocidas.
     aprobadas = 0
     fallidas = 0
 
@@ -136,6 +147,7 @@ def presentar(paso_a_paso=False):
     reglas = producciones()
     cantidad = 0
     for construccion in CONSTRUCCIONES:
+        # Cada derivación debe usar producciones permitidas por la BNF del proyecto.
         for indice in construccion["derivar"]:
             ejemplo = construccion["ejemplos"][indice]
             arbol, parser, vigilante, completo = analizar(ejemplo, construccion["regla_antlr"])
@@ -271,6 +283,7 @@ def presentar(paso_a_paso=False):
         "Intereses generados: 22.00 PEN\nSaldo final:        142.00 PEN\n\n"
         + borde)
     for ruta_programa, entrada_programa, esperado_programa, funciones in (
+        # Se conservan las entradas reales para explicar cada pantalla interactiva.
         (calculadora, entrada_calculadora, esperado_calculadora,
          "menú Kipu, interés, conversión, descuento y operaciones repetidas"),
         (ahorro, entrada_ahorro, esperado_ahorro,

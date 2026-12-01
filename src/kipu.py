@@ -1,4 +1,4 @@
-# Coordina las fases léxica, sintáctica, semántica, LLVM y la interfaz de consola.
+# Punto de entrada del compilador: recibe un archivo Kipu y coordina sus cuatro fases.
 """Driver del compilador Kipu.
 
 Uso:
@@ -31,9 +31,10 @@ FASES = [("LEX", "Análisis léxico"), ("SIN", "Análisis sintáctico"), ("SEM",
          ("GEN", "Generación LLVM IR")]
 
 
-# Reúne los resultados parciales y errores de todas las fases.
+# Conserva tokens, árbol, símbolos, IR y diagnósticos producidos durante la compilación.
+# Una fase posterior usa los resultados de la anterior cuando no hay errores bloqueantes.
 class ResultadoCompilacion:
-    # Prepara el estado que usará esta instancia durante su fase.
+    # Inicia vacíos los resultados que las fases irán completando.
     def __init__(self):
         self.tokens = []
         self.arbol = None
@@ -52,13 +53,15 @@ class ResultadoCompilacion:
         return [e.codigo for e in self.errores]
 
 
-# Recibe código o una ruta y ejecuta las fases hasta el límite pedido; devuelve resultados y errores.
+# Recibe texto Kipu o una ruta y el nombre de la última fase solicitada.
+# Devuelve ResultadoCompilacion con los productos disponibles y todos los errores hallados.
 def compilar(codigo: str | None = None, ruta: str | None = None, hasta: str = "semantico") -> ResultadoCompilacion:
     """Ejecuta las fases del compilador. `hasta`: 'lexico', 'sintactico', 'semantico' o 'llvm'."""
     res = ResultadoCompilacion()
     entrada = FileStream(ruta, encoding="utf-8") if ruta else InputStream(codigo)
 
-    # Fase 1: análisis léxico
+    # El lexer convierte caracteres en tokens (palabras, números y símbolos).
+    # Su listener recoge errores sin imprimirlos todavía; el flujo alimenta al parser.
     lexer = KipuLexer(entrada)
     err_lex = RecolectorErrores("LEX")
     lexer.removeErrorListeners()
@@ -70,7 +73,8 @@ def compilar(codigo: str | None = None, ruta: str | None = None, hasta: str = "s
     if hasta == "lexico":
         return res
 
-    # Fase 2: análisis sintáctico
+    # El parser comprueba cómo se ordenan los tokens y construye el árbol sintáctico.
+    # Se solicita la fase aunque haya errores léxicos; después se detiene el avance.
     parser = KipuParser(flujo)
     err_sin = RecolectorErrores("SIN")
     parser.removeErrorListeners()
@@ -81,7 +85,8 @@ def compilar(codigo: str | None = None, ruta: str | None = None, hasta: str = "s
     if hasta == "sintactico" or res.errores:
         return res
 
-    # Fase 3: análisis directo del árbol de ANTLR.
+    # El Visitor semántico recorre el árbol, resuelve nombres y anota tipos y símbolos.
+    # Si hay errores, el generador LLVM no recibe un árbol inválido.
     sem = VisitorSemantico()
     sem.visit(res.arbol)
     res.semantico = sem
@@ -89,7 +94,8 @@ def compilar(codigo: str | None = None, ruta: str | None = None, hasta: str = "s
     if hasta == "semantico" or res.errores:
         return res
 
-    # Fase 4: generación de LLVM IR
+    # El Visitor LLVM usa esas anotaciones para pedir instrucciones al Builder.
+    # IR es la representación intermedia que LLVM verifica antes de ejecutarla.
     from visitor_llvm import ErrorGeneracion, LLVMVisitor
     nombre = os.path.splitext(os.path.basename(ruta))[0] if ruta else "kipu"
     try:
@@ -108,7 +114,7 @@ def compilar(codigo: str | None = None, ruta: str | None = None, hasta: str = "s
 # ----------------------------------------------------------------------------
 # Presentación de resultados
 # ----------------------------------------------------------------------------
-# Recibe un valor y agrega su representación a la salida del programa.
+# Recibe el resultado léxico y muestra token, posición y lexema para inspección.
 def imprimir_tokens(res: ResultadoCompilacion) -> None:
     nombres = KipuLexer.symbolicNames
     print(f"{'#':>4}  {'Lín:Col':<9} {'Token':<16} Lexema")
@@ -117,7 +123,7 @@ def imprimir_tokens(res: ResultadoCompilacion) -> None:
         print(f"{i:>4}  {f'{t.line}:{t.column + 1}':<9} {nombres[t.type]:<16} {t.text}")
 
 
-# Recibe un valor y agrega su representación a la salida del programa.
+# Recorre el árbol de ANTLR y lo dibuja con ramas; ayuda a explicar el parser.
 def imprimir_arbol(nodo, parser, prefijo: str = "", ultimo: bool = True, raiz: bool = True) -> None:
     conector = "" if raiz else ("└── " if ultimo else "├── ")
     if isinstance(nodo, TerminalNode):
@@ -136,7 +142,7 @@ def imprimir_arbol(nodo, parser, prefijo: str = "", ultimo: bool = True, raiz: b
         imprimir_arbol(hijo, parser, nuevo_prefijo, i == len(hijos) - 1, False)
 
 
-# Recibe un valor y agrega su representación a la salida del programa.
+# Recorre todos los ámbitos y muestra qué símbolo, tipo y posición guarda cada uno.
 def imprimir_simbolos(res: ResultadoCompilacion) -> None:
     print(f"{'Ámbito':<26} {'Nombre':<18} {'Categoría':<11} {'Línea':<6} Tipo")
     print("-" * 90)
@@ -148,7 +154,8 @@ def imprimir_simbolos(res: ResultadoCompilacion) -> None:
             print(f"{ambito.nombre:<26} {s.nombre:<18} {s.categoria:<11} {s.linea:<6} {tipo}")
 
 
-# Procesa argumentos, ejecuta la tarea y devuelve un código de salida.
+# Recibe los argumentos de consola, selecciona la fase y devuelve un código de salida.
+# El resultado permite mostrar fases completadas, diagnósticos y, si se pidió, ejecutar.
 def main(argv=None) -> int:
     for flujo in (sys.stdout, sys.stderr):
         try:
@@ -181,6 +188,7 @@ def main(argv=None) -> int:
         hasta = "semantico"
     res = compilar(ruta=args.archivo, hasta=hasta)
 
+    # Una fase omitida no informa OK: los errores previos impiden confiar en ella.
     print(f"Kipu {VERSION}  |  {args.archivo}")
     limite = {"lexico": 1, "sintactico": 2, "semantico": 3, "llvm": 4}[hasta]
     bloqueado = False
@@ -207,11 +215,13 @@ def main(argv=None) -> int:
         imprimir_simbolos(res)
 
     if res.ir is not None:
+        # Guarda el IR como texto .ll para inspección o una compilación nativa opcional.
         destino = args.llvm or os.path.splitext(args.archivo)[0] + ".ll"
         with open(destino, "w", encoding="utf-8") as f:
             f.write(res.ir)
         print(f"\nLLVM IR escrito en {destino}")
         if args.ejecutar:
+            # El JIT compila y ejecuta el IR en memoria; un error de lectura retorna 1.
             from ejecutor import ejecutar
             print("\n--- Ejecución (JIT LLVM) ---")
             sys.stdout.flush()

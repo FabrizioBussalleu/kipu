@@ -1,4 +1,5 @@
-# Menú de demostración del compilador Kipu para Windows PowerShell.
+# Menú externo de sustentación: inicia programas Kipu y presenta errores y pruebas.
+# Los cálculos y menús internos de los ejemplos siguen implementados en Kipu.
 import os
 import subprocess
 import sys
@@ -19,7 +20,8 @@ from kipu import compilar as analizar
 
 
 def mostrar_error(ruta, titulo):
-    # El resultado del compilador determina los diagnósticos y las etapas ejecutadas.
+    # Recibe archivo y tipo de demostración; compila hasta LLVM y muestra su rechazo.
+    # Usa errores y resultados reales para no atribuir una etapa que no se ejecutó.
     resultado = analizar(ruta=ruta, hasta="llvm")
     print("=" * 44)
     print(f"DEMOSTRACIÓN DE ERROR {titulo}")
@@ -35,6 +37,7 @@ def mostrar_error(ruta, titulo):
     print("ETAPAS DE COMPILACIÓN")
     print("-" * 44 + "\n")
     fases = (
+        # El parser puede ejecutarse incluso tras un error léxico; el árbol lo confirma.
         ("LEX", "Análisis léxico", True),
         ("SIN", "Análisis sintáctico", resultado.arbol is not None),
         ("SEM", "Análisis semántico", resultado.semantico is not None),
@@ -65,11 +68,12 @@ def mostrar_error(ruta, titulo):
 
 
 def compilar(ruta, opcion=None):
-    # El proceso hijo usa el mismo Python del entorno virtual que ejecuta este menú.
+    # Recibe ruta y modo; devuelve el código de salida del proceso Kipu.
+    # Usa el mismo intérprete para conservar dependencias del entorno virtual.
     sys.stdout.flush()
     comando = [sys.executable, COMPILADOR, ruta]
     if opcion == "ejecutar":
-        # La salida LLVM temporal evita dejar archivos .ll entre demostraciones.
+        # Un directorio temporal contiene el .ll; desaparece al terminar la ejecución.
         with tempfile.TemporaryDirectory() as carpeta:
             comando.extend(["--llvm", os.path.join(carpeta, "programa.ll"), "--ejecutar"])
             return subprocess.run(comando, cwd=RAIZ, check=False).returncode
@@ -79,7 +83,7 @@ def compilar(ruta, opcion=None):
 
 
 def mostrar_menu():
-    # Las mismas opciones se presentan después de cada ejecución.
+    # Presenta las opciones externas; al volver del programa se dibuja de nuevo.
     print("=" * 44)
     print("              COMPILADOR KIPU")
     print("=" * 44)
@@ -101,7 +105,8 @@ def mostrar_menu():
 
 
 def main():
-    # La entrada de Kipu queda conectada a la consola para que se escriba a mano.
+    # Conserva stdin para que cada leer de Kipu reciba lo escrito en PowerShell.
+    # Devuelve cero al salir del menú; los procesos hijos muestran sus diagnósticos.
     try:
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     except AttributeError:
@@ -119,7 +124,7 @@ def main():
             print("Fin de la demostración.")
             return 0
 
-        # Se limpia solo antes de empezar; la salida y las solicitudes de datos permanecen visibles.
+        # Limpia entre demostraciones, nunca durante una lectura de datos de Kipu.
         os.system("cls")
         if opcion == "1":
             print("\nIngrese los datos solicitados por el programa.")

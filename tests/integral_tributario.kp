@@ -1,14 +1,18 @@
-// Sistema de facturación: lee pedidos, calcula IGV y cobra una comisión por lote.
+// Demuestra lectura, reglas, ciclos, montos y conversiones en una facturación.
+// El precio, IGV y comisión se calculan en Kipu; los textos solo presentan resultados.
+// La tasa ingresada indica USD recibidos por cada PEN y debe ser positiva para cobrar.
 const IGV: porcentaje = 18%;
 const PRECIO: monto<PEN> = 25.05 PEN;
 
-// La recursión suma un sol de gestión por cada pedido.
+// gestion recibe la cantidad y devuelve un sol por pedido mediante recursión.
+// El caso de cero pedidos detiene las llamadas sucesivas.
 regla gestion(pedidos: entero): monto<PEN> {
     si (pedidos <= 0) { retornar 0.00 PEN; }
     sino { retornar 1.00 PEN + gestion(pedidos - 1); }
 }
 
 regla conIgv(base: monto<PEN>): monto<PEN> {
+    // Recibe un monto PEN y devuelve base más 18% sin cambiar de moneda.
     retornar base + base * IGV;
 }
 
@@ -35,7 +39,8 @@ mostrar("Cuenta activa (verdadero/falso):");
 leer(activo);
 mostrar("");
 
-// La revisión y el cálculo usan ambos tipos de ciclo del lenguaje.
+// mientras cuenta los pedidos revisados; para acumula su precio y cuenta los pares.
+// Los contadores permiten comprobar en la salida qué recorrido realizó el programa.
 var revisados: entero = 0;
 mientras (revisados < cantidad) { revisados += 1; }
 var pendientes: entero = cantidad;
@@ -55,7 +60,8 @@ var promedio: decimal = cantidad / 2;
 var etiqueta: texto = "Cliente: " + cliente;
 var bloqueado: booleano = no activo o cantidad == 0;
 
-// La condición protege el cálculo cuando no hay pedidos o la cuenta está inactiva.
+// Solo se convierte y se muestra el cobro si hay pedidos, cuenta activa y tasa positiva.
+// Con tasa cero o negativa se conserva el total PEN, pero se informa «Sin cobro».
 mostrar("--------------------------------------------");
 mostrar("           RESULTADO TRIBUTARIO");
 mostrar("--------------------------------------------");

@@ -1,4 +1,4 @@
-# Ejecuta pruebas de gramática, lexer, parser, semántica, LLVM y JIT.
+# Comprueba cada fase del compilador y compara errores, IR y salidas con casos conocidos.
 """Pruebas automáticas del compilador Kipu (Hito 2).
 
 Ejecutar desde la raíz del repositorio:
@@ -62,15 +62,15 @@ def tipos_de_token(codigo: str) -> list[str]:
 
 
 # ----------------------------------------------------------------------------
-# Agrupa las pruebas de esta fase y compara cada resultado con lo esperado.
+# La gramática debe seguir los límites del curso y reconocer todas las construcciones.
 class PruebasGramatica(unittest.TestCase):
-    # Comprueba este caso y señala un fallo si el resultado difiere del esperado.
+    # Espera cero infracciones de L1-L6 en la gramática original.
     def test_lineamientos_del_curso(self):
         """Kipu.g4 no usa ?, *, +, subreglas, etiquetas ni literales en el parser."""
         from verificar_gramatica import verificar
         self.assertEqual(verificar(os.path.join(RAIZ, "grammar", "Kipu.g4")), [])
 
-    # Comprueba este caso y señala un fallo si el resultado difiere del esperado.
+    # Cada ejemplo debe consumirse entero, sin ambigüedad y con derivación válida.
     def test_derivaciones_sin_ambiguedad(self):
         """Los 35 ejemplos se reconocen completos y sin ambigüedad exacta."""
         from derivaciones import analizar, derivacion_izquierda
@@ -87,16 +87,16 @@ class PruebasGramatica(unittest.TestCase):
                         self.assertIn(prod[1], prods[prod[0]])
 
 
-# Agrupa las pruebas de esta fase y compara cada resultado con lo esperado.
+# Estas pruebas distinguen palabras, literales, operadores e identificadores del lexer.
 class PruebasLexicas(unittest.TestCase):
-    # Comprueba este caso y señala un fallo si el resultado difiere del esperado.
+    # Compara los diagnósticos de cada archivo léxico con su cabecera // espera.
     def test_archivos_lexicos(self):
         for ruta in archivos("lexico"):
             with self.subTest(archivo=os.path.basename(ruta)):
                 res = compilar(ruta=ruta, hasta="lexico")
                 self.assertEqual(obtenido(res), esperado(ruta), [str(e) for e in res.errores])
 
-    # Comprueba este caso y señala un fallo si el resultado difiere del esperado.
+    # monto<PEN> debe producir tokens separados, no un único identificador.
     def test_declaracion_monto(self):
         self.assertEqual(
             tipos_de_token("var s: monto<PEN> = 10.50 PEN;"),
@@ -104,48 +104,48 @@ class PruebasLexicas(unittest.TestCase):
              "NUM_DECIMAL", "MONEDA", "PUNTO_COMA"],
         )
 
-    # Comprueba este caso y señala un fallo si el resultado difiere del esperado.
+    # El signo % cambia la categoría del literal sin confundir enteros y decimales.
     def test_porcentaje_vs_numero(self):
         self.assertEqual(tipos_de_token("18% 18 18.5 18.5%"),
                          ["LIT_PORCENTAJE", "NUM_ENTERO", "NUM_DECIMAL", "LIT_PORCENTAJE"])
 
-    # Comprueba este caso y señala un fallo si el resultado difiere del esperado.
+    # Una palabra exacta es reservada; un nombre más largo sigue siendo ID.
     def test_palabra_clave_vs_identificador(self):
         self.assertEqual(tipos_de_token("si sino sinoCaso siguiente monto montos año"),
                          ["SI", "SINO", "ID", "ID", "MONTO", "ID", "ID"])
 
-    # Comprueba este caso y señala un fallo si el resultado difiere del esperado.
+    # <=, += y demás operadores compuestos tienen prioridad sobre sus partes.
     def test_operadores_compuestos(self):
         self.assertEqual(tipos_de_token("<= >= == != += -= < > ="),
                          ["MENOR_IGUAL", "MAYOR_IGUAL", "IGUAL", "DIFERENTE", "MAS_ASIG",
                           "MENOS_ASIG", "MENOR", "MAYOR", "ASIG"])
 
-    # Comprueba este caso y señala un fallo si el resultado difiere del esperado.
+    # El comentario de línea se ignora y no separa los identificadores posteriores.
     def test_comentarios_ignorados(self):
         self.assertEqual(tipos_de_token("a // comentario\nb"), ["ID", "ID"])
 
-    # Comprueba este caso y señala un fallo si el resultado difiere del esperado.
+    # /* no inicia comentario de bloque: sus signos siguen siendo tokens normales.
     def test_sin_comentario_de_bloque(self):
         # Por lineamiento se omite el comentario de bloque: /* se reconoce como DIV MULT
         self.assertEqual(tipos_de_token("/* x */"), ["DIV", "MULT", "ID", "MULT", "DIV"])
 
-    # Comprueba este caso y señala un fallo si el resultado difiere del esperado.
+    # Verifica nombres, números largos y escapes que reconocen fragments recursivos.
     def test_fragments_recursivos(self):
         """ID, números y cadenas se reconocen con fragments recursivos (sin * ni +)."""
         self.assertEqual(tipos_de_token('abc123 1234567 3.14159 "con \\"escape\\""'),
                          ["ID", "NUM_ENTERO", "NUM_DECIMAL", "CADENA"])
 
 
-# Agrupa las pruebas de esta fase y compara cada resultado con lo esperado.
+# El parser debe aceptar programas válidos y localizar el primer error de los inválidos.
 class PruebasSintacticas(unittest.TestCase):
-    # Comprueba este caso y señala un fallo si el resultado difiere del esperado.
+    # Cada archivo válido debe producir un árbol sin errores de sintaxis.
     def test_programas_validos(self):
         for ruta in archivos("sintactico", "validos"):
             with self.subTest(archivo=os.path.basename(ruta)):
                 res = compilar(ruta=ruta, hasta="sintactico")
                 self.assertEqual(obtenido(res), [], [str(e) for e in res.errores])
 
-    # Comprueba este caso y señala un fallo si el resultado difiere del esperado.
+    # Compara el primer error y línea; ANTLR puede añadir errores de recuperación.
     def test_programas_invalidos(self):
         for ruta in archivos("sintactico", "invalidos"):
             with self.subTest(archivo=os.path.basename(ruta)):
@@ -153,7 +153,7 @@ class PruebasSintacticas(unittest.TestCase):
                 self.assertTrue(res.errores, "se esperaba al menos un error sintáctico")
                 self.assertEqual(obtenido(res)[:1], esperado(ruta), [str(e) for e in res.errores])
 
-    # Comprueba este caso y señala un fallo si el resultado difiere del esperado.
+    # Los ejemplos de cada construcción deben consumir toda la entrada de su regla.
     def test_ejemplos_de_cada_construccion(self):
         """Los 5 ejemplos de cada construcción se reconocen con su regla ANTLR."""
         for c in CONSTRUCCIONES:
@@ -169,23 +169,23 @@ class PruebasSintacticas(unittest.TestCase):
                     self.assertEqual(parser.getCurrentToken().type, Token.EOF, "no se consumió toda la entrada")
 
 
-# Agrupa las pruebas de esta fase y compara cada resultado con lo esperado.
+# El Visitor semántico resuelve ámbitos, tipos, monedas y reglas antes de LLVM.
 class PruebasSemanticas(unittest.TestCase):
-    # Comprueba este caso y señala un fallo si el resultado difiere del esperado.
+    # Los programas válidos y ejemplos del equipo no deben recibir diagnósticos.
     def test_programas_validos(self):
         for ruta in archivos("semantico", "validos") + archivos("..", "ejemplos"):
             with self.subTest(archivo=os.path.basename(ruta)):
                 res = compilar(ruta=ruta)
                 self.assertEqual(obtenido(res), [], [str(e) for e in res.errores])
 
-    # Comprueba este caso y señala un fallo si el resultado difiere del esperado.
+    # Los casos inválidos deben producir exactamente sus códigos y líneas esperados.
     def test_programas_invalidos(self):
         for ruta in archivos("semantico", "invalidos"):
             with self.subTest(archivo=os.path.basename(ruta)):
                 res = compilar(ruta=ruta)
                 self.assertEqual(obtenido(res), esperado(ruta), [str(e) for e in res.errores])
 
-    # Comprueba este caso y señala un fallo si el resultado difiere del esperado.
+    # Cada SEM-01 a SEM-15 aparece al menos dos veces en casos independientes.
     def test_cobertura_de_errores(self):
         """Cada error semántico SEM-01 a SEM-15 tiene al menos dos casos de prueba negativos."""
         conteo = {codigo: 0 for codigo in DESCRIPCION_ERRORES}
@@ -196,9 +196,9 @@ class PruebasSemanticas(unittest.TestCase):
         self.assertEqual(faltantes, {}, "códigos con menos de 2 casos")
 
 
-# Agrupa las pruebas de esta fase y compara cada resultado con lo esperado.
+# Además de compilar, estos casos verifican IR válido y resultado real del JIT.
 class PruebasLLVM(unittest.TestCase):
-    # Comprueba este caso y señala un fallo si el resultado difiere del esperado.
+    # Cada .kp debe generar IR verificable y la salida de su archivo .esperado.
     def test_ir_valido_y_salida_esperada(self):
         """El IR generado pasa el verificador de LLVM y la ejecución JIT produce la salida esperada."""
         from ejecutor import ejecutar, verificar_ir
@@ -214,11 +214,11 @@ class PruebasLLVM(unittest.TestCase):
                     self.assertEqual(salida, f.read())
                 self.assertEqual(codigo, 0)
 
-    # Comprueba este caso y señala un fallo si el resultado difiere del esperado.
+    # Ningún caso LLVM debe quedar sin una salida contra la cual compararlo.
     def test_todos_los_casos_llvm_tienen_salida_esperada(self):
         self.assertTrue(all(os.path.exists(ruta[:-3] + ".esperado") for ruta in archivos("llvm")))
 
-    # Comprueba este caso y señala un fallo si el resultado difiere del esperado.
+    # La detracción de ejemplo debe conservar su total PEN y conversión USD.
     def test_ejemplo_detracciones(self):
         from ejecutor import ejecutar
         res = compilar(ruta=os.path.join(RAIZ, "ejemplos", "detracciones.kp"), hasta="llvm")
@@ -226,12 +226,12 @@ class PruebasLLVM(unittest.TestCase):
         _, salida = ejecutar(res.ir, eco=False)
         self.assertIn("Total cobrado: 2701.12 PEN = 720.30 USD", salida)
 
-    # Comprueba este caso y señala un fallo si el resultado difiere del esperado.
+    # 1250.50 PEN debe almacenarse como 125050 céntimos i64 en el IR.
     def test_montos_en_centimos(self):
         res = compilar(codigo="var m: monto<PEN> = 1250.50 PEN;\nmostrar(m);", hasta="llvm")
         self.assertTrue(re.search(r"store i64 125050", res.ir), "el monto debe almacenarse en céntimos (i64)")
 
-    # Comprueba este caso y señala un fallo si el resultado difiere del esperado.
+    # Una regla lee una global y retorna valores distintos en ambas ramas.
     def test_reglas_retorno_ambos_caminos_y_global(self):
         from ejecutor import ejecutar, verificar_ir
         codigo = '''var base: entero = 10;
@@ -245,7 +245,7 @@ mostrar(elegir(5), elegir(-5));'''
         verificar_ir(res.ir)
         self.assertEqual(ejecutar(res.ir, eco=False), (0, "15 -1\n"))
 
-    # Comprueba este caso y señala un fallo si el resultado difiere del esperado.
+    # Lee todos los tipos de entrada y verifica concatenación y redondeo monetario.
     def test_leer_y_concatenar_en_jit(self):
         from ejecutor import ejecutar, verificar_ir
         codigo = '''var numero: entero; leer(numero);
@@ -264,13 +264,13 @@ mostrar(nombre + ":", numero, importe, tasa, activo);'''
         finally:
             sys.stdin = original
 
-    # Comprueba este caso y señala un fallo si el resultado difiere del esperado.
+    # Un SEM-01 debe detener la generación: no se entrega IR con nombres desconocidos.
     def test_no_genera_llvm_si_hay_error_semantico(self):
         res = compilar(codigo="mostrar(no_declarada);", hasta="llvm")
         self.assertEqual(res.codigos(), ["SEM-01"])
         self.assertIsNone(res.ir)
 
-    # Comprueba este caso y señala un fallo si el resultado difiere del esperado.
+    # Con una cantidad leída, el programa tributario debe calcular PEN y USD.
     def test_programa_tributario_interactivo(self):
         from ejecutor import ejecutar, verificar_ir
         ruta = os.path.join(RAIZ, "ejemplos", "hito3_tributario.kp")
@@ -285,7 +285,7 @@ mostrar(nombre + ":", numero, importe, tasa, activo);'''
         finally:
             sys.stdin = original
 
-    # Comprueba este caso y señala un fallo si el resultado difiere del esperado.
+    # Una entrada decimal válida se imprime; una inválida produce ValueError.
     def test_entrada_decimal_y_error_controlado(self):
         from ejecutor import ejecutar
         res = compilar(codigo="var x: decimal; leer(x); mostrar(x);", hasta="llvm")
@@ -300,7 +300,7 @@ mostrar(nombre + ":", numero, importe, tasa, activo);'''
         finally:
             sys.stdin = original
 
-    # Comprueba este caso y señala un fallo si el resultado difiere del esperado.
+    # Comprueba factorial recursivo y una regla sin valor usada como sentencia.
     def test_recursion_y_regla_sin_valor(self):
         from ejecutor import ejecutar
         codigo = '''regla fact(n: entero): entero {
@@ -313,7 +313,7 @@ mostrar(fact(5)); aviso();'''
         self.assertTrue(res.ok, [str(e) for e in res.errores])
         self.assertEqual(ejecutar(res.ir, eco=False), (0, "120\nlisto\n"))
 
-    # Comprueba este caso y señala un fallo si el resultado difiere del esperado.
+    # Una regla local debe recibir SEM-15 sin llegar a generar código LLVM.
     def test_regla_local_informa_limite_sin_fallar_el_driver(self):
         codigo = '''si (verdadero) {
     regla local(): entero { retornar 1; }
@@ -323,14 +323,14 @@ mostrar(fact(5)); aviso();'''
         self.assertEqual(res.codigos(), ["SEM-15"])
         self.assertIsNone(res.ir)
 
-    # Comprueba este caso y señala un fallo si el resultado difiere del esperado.
+    # Una variable Kipu llamada main no debe colisionar con la función LLVM main.
     def test_variable_global_no_colisiona_con_main(self):
         from ejecutor import ejecutar
         res = compilar(codigo="var main: entero = 3; mostrar(main);", hasta="llvm")
         self.assertTrue(res.ok, [str(e) for e in res.errores])
         self.assertEqual(ejecutar(res.ir, eco=False), (0, "3\n"))
 
-    # Comprueba este caso y señala un fallo si el resultado difiere del esperado.
+    # Rechaza porcentaje excesivo, entero fuera de i64 y porcentaje mal escrito.
     def test_entrada_rechaza_porcentaje_y_entero_fuera_de_rango(self):
         from ejecutor import ejecutar
         original = sys.stdin

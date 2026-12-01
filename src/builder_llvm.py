@@ -1,4 +1,4 @@
-# Construye el módulo y las instrucciones LLVM que solicita LLVMVisitor mediante IRBuilder.
+# Convierte las peticiones de LLVMVisitor en LLVM IR, un código intermedio verificable.
 """Construcción de funciones e instrucciones LLVM para el Visitor de Kipu."""
 from decimal import Decimal
 
@@ -16,22 +16,24 @@ MONEDAS = {"PEN": 0, "USD": 1, "EUR": 2}
 
 # Añade posición y código GEN-01 a un fallo de generación LLVM.
 class ErrorGeneracion(Exception):
-    # Prepara el estado que usará esta instancia durante su fase.
+    # Recibe nodo y mensaje y guarda GEN-01 con la ubicación del código Kipu.
     def __init__(self, nodo, mensaje: str):
         super().__init__(mensaje)
         tok = nodo.start
         self.error = ErrorCompilacion("GEN", "GEN-01", tok.line, tok.column + 1, mensaje)
 
 
-# Traduce un tipo Kipu al tipo LLVM usado en variables y funciones.
+# Recibe un Tipo Kipu y devuelve su representación LLVM: i64, double, i1 o puntero.
+# Montos y porcentajes usan enteros escalados; sus unidades se explican en tipos_kipu.py.
 def tipo_llvm(t):
     return {"entero": I64, "decimal": F64, "porcentaje": I64, "monto": I64,
             "booleano": I1, "texto": I8P}[t.nombre]
 
 
-# Conserva el módulo y usa IRBuilder para emitir instrucciones, bloques y funciones LLVM.
+# Mantiene un módulo LLVM y los constructores IRBuilder que insertan instrucciones.
+# El Visitor decide qué construcción Kipu encontró; esta clase emite las operaciones.
 class LLVMBuilder:
-    # Prepara el estado que usará esta instancia durante su fase.
+    # Recibe un nombre de módulo y prepara mapas de variables, textos y reglas.
     def __init__(self, nombre_modulo="kipu"):
         # El módulo reúne funciones, constantes y declaraciones externas del programa.
         self.modulo = ir.Module(name=nombre_modulo)
@@ -40,7 +42,8 @@ class LLVMBuilder:
         self.funciones = {}
         self._declarar_runtime()
 
-    # Registra la firma LLVM antes de visitar cuerpos para permitir llamadas recursivas.
+    # Recibe un símbolo de regla y declara nombre, retorno y tipos de parámetros.
+    # Registrar la firma antes del cuerpo permite llamadas entre reglas y recursividad.
     def declarar_regla(self, simbolo):
         if simbolo.tipo is None:
             retorno = VOID
@@ -54,12 +57,13 @@ class LLVMBuilder:
     def tiene_regla(self, simbolo):
         return id(simbolo) in self.funciones
 
-    # Crea main y sus bloques de entrada y cuerpo.
+    # Crea main(), punto de entrada del programa, sin parámetros y con retorno entero.
     def iniciar_programa(self):
         funcion = ir.Function(self.modulo, ir.FunctionType(I32, []), name="main")
         self._iniciar_funcion(funcion)
 
-    # Recibe símbolo y parámetros simples del Visitor; prepara función, bloques y variables.
+    # Abre la función declarada y copia cada argumento a una variable del parámetro.
+    # Devuelve el control al Visitor, que recorrerá las sentencias de su cuerpo.
     def iniciar_regla(self, simbolo, parametros):
         funcion = self.funciones[id(simbolo)]
         self._iniciar_funcion(funcion)
@@ -68,7 +72,8 @@ class LLVMBuilder:
             self.declarar_variable(simbolo_parametro)
             self.guardar(simbolo_parametro, argumento)
 
-    # Crea entrada y cuerpo; IRBuilder inserta instrucciones en el bloque activo.
+    # Un bloque básico es una secuencia de instrucciones con una sola salida.
+    # Hay un IRBuilder para reservas en entrada y otro para el cuerpo ejecutable.
     def _iniciar_funcion(self, funcion):
         self.funcion_actual = funcion
         # Las reservas locales van en entrada; el código normal se emite en inicio.
@@ -105,11 +110,11 @@ class LLVMBuilder:
     def situarse_en(self, bloque):
         self.builder.position_at_end(bloque)
 
-    # Emite un salto incondicional al bloque indicado.
+    # branch continúa siempre en el bloque recibido, por ejemplo al volver a un ciclo.
     def saltar(self, bloque):
         self.builder.branch(bloque)
 
-    # Emite un salto entre dos bloques según una condición booleana.
+    # cbranch recibe una condición i1 y dos destinos: verdadero y falso.
     def saltar_si(self, condicion, verdadero, falso):
         self.builder.cbranch(condicion, verdadero, falso)
 
@@ -117,15 +122,15 @@ class LLVMBuilder:
     def sin_salida(self):
         self.builder.unreachable()
 
-    # Escribe un valor LLVM en la dirección asociada al símbolo.
+    # store recibe un símbolo y un valor; escribe ese valor en su dirección de memoria.
     def guardar(self, simbolo, valor):
         self.builder.store(valor, self.variables[id(simbolo)])
 
-    # Reserva espacio para el símbolo en su ámbito.
+    # Reserva espacio para el símbolo; _alloca decide si será global o local.
     def declarar_variable(self, simbolo):
         self._alloca(simbolo, simbolo.tipo)
 
-    # Lee el valor LLVM guardado para un símbolo.
+    # load recibe el símbolo y devuelve el valor guardado en su dirección.
     def cargar(self, simbolo, nombre=""):
         return self.builder.load(self.variables[id(simbolo)], name=nombre)
 
@@ -135,7 +140,8 @@ class LLVMBuilder:
             return self._cadena("")
         return ir.Constant(tipo_llvm(tipo), 0)
 
-    # Usa select para escoger comparación ascendente o descendente según el paso.
+    # select elige entre dos comparaciones sin crear nuevos bloques: el paso positivo
+    # usa <= y el negativo >=. El paso cero impide entrar en el ciclo.
     def condicion_para(self, simbolo, nombre, hasta, paso):
         actual = self.cargar(simbolo, nombre)
         ascendente = self.builder.icmp_signed(">", paso, ir.Constant(I64, 0))
@@ -151,7 +157,7 @@ class LLVMBuilder:
     def avanzar_para(self, simbolo, paso):
         self.guardar(simbolo, self.builder.add(self.cargar(simbolo), paso))
 
-    # Emite retorno con valor o sin él según la regla.
+    # ret termina la función; si declara retorno decimal, convierte antes el entero.
     def retornar(self, valor=None):
         if valor is None:
             self.builder.ret_void()
@@ -168,11 +174,11 @@ class LLVMBuilder:
             valor = self.builder.icmp_signed("!=", valor, ir.Constant(I32, 0))
         self.guardar(simbolo, valor)
 
-    # Recibe un valor y agrega su representación a la salida del programa.
+    # Solicita al runtime un espacio entre valores de una misma llamada mostrar.
     def imprimir_separador(self):
         self.builder.call(self.rt["separador"], [])
 
-    # Recibe un valor y agrega su representación a la salida del programa.
+    # Recibe valor y tipo; llama a la función de impresión que conoce su formato.
     def imprimir_valor(self, valor, tipo):
         if tipo.es_monto:
             self.builder.call(self.rt["monto"], [valor, ir.Constant(I32, MONEDAS[tipo.moneda])])
@@ -181,11 +187,12 @@ class LLVMBuilder:
         else:
             self.builder.call(self.rt[tipo.nombre], [valor])
 
-    # Recibe un valor y agrega su representación a la salida del programa.
+    # Termina una llamada mostrar con un salto de línea del runtime.
     def imprimir_fin_linea(self):
         self.builder.call(self.rt["fin_linea"], [])
 
-    # Crea los bloques de cortocircuito para y/o; devuelve origen y bloque final.
+    # Recibe y/o y el primer booleano; crea los bloques del lado derecho y del final.
+    # Devuelve ambos bloques necesarios para unir el resultado sin evaluar de más.
     def iniciar_logica(self, operador, primero):
         # Solo se visita la derecha si el valor izquierdo no determina el resultado.
         bloque_izquierdo = self.builder.block
@@ -198,7 +205,8 @@ class LLVMBuilder:
         self.situarse_en(bloque_derecho)
         return bloque_izquierdo, bloque_final
 
-    # Une ambos caminos con phi, que elige el valor del bloque realmente ejecutado.
+    # phi recibe un valor por cada camino y selecciona el que llevó al bloque final.
+    # Es necesario porque y/o puede omitir por completo el operando derecho.
     def terminar_logica(self, operador, segundo, bloque_izquierdo, bloque_final):
         bloque_derecho = self.builder.block
         self.saltar(bloque_final)
@@ -223,7 +231,8 @@ class LLVMBuilder:
             return self.builder.fsub(ir.Constant(F64, 0.0), valor)
         return self.builder.neg(valor)
 
-    # Aplica la tasa al monto y redondea a céntimos cuando hace falta.
+    # Recibe céntimos y tasa; multiplica directamente si la tasa es entera.
+    # Si es decimal, vuelve a entero con redondeo antes de devolver el monto.
     def convertir_monto(self, centimos, tasa, tipo_tasa):
         if tipo_tasa == ENTERO:
             return self.builder.mul(centimos, tasa)
@@ -243,7 +252,7 @@ class LLVMBuilder:
             return self._cadena(valor)
         return ir.Constant(I1, int(valor))
 
-    # Invoca una regla registrada con sus valores de argumento.
+    # Recibe el símbolo de una regla y los argumentos LLVM; devuelve el valor de call.
     def llamar(self, simbolo, valores):
         return self.builder.call(self.funciones[id(simbolo)], valores)
 
@@ -252,7 +261,8 @@ class LLVMBuilder:
         tipo_funcion = ir.FunctionType(retorno, argumentos)
         return ir.Function(self.modulo, tipo_funcion, name=nombre)
 
-    # Declara las funciones externas que enlazará ejecutor.py o el runtime en C.
+    # Declara las firmas de lectura, impresión y textos que el IR llamará por nombre.
+    # El JIT las enlaza a Python; un ejecutable nativo opcional usaría el runtime C.
     def _declarar_runtime(self) -> None:
         self.rt = {
             "entero": self.declarar_funcion_runtime("kipu_imprimir_entero", VOID, [I64]),
@@ -274,7 +284,8 @@ class LLVMBuilder:
         }
         self.div_redondeo = self._crear_div_redondeo()
 
-    # Emite una función LLVM que divide enteros escalados y redondea hacia fuera de cero.
+    # Crea una función LLVM interna para redondear divisiones de céntimos y porcentajes.
+    # El cociente se ajusta si el resto alcanza al menos la mitad del divisor.
     def _crear_div_redondeo(self) -> ir.Function:
         """i64 kipu.div_redondeo(i64 a, i64 b): a / b redondeado half-up (alejándose de cero)."""
         funcion_redondeo = ir.Function(self.modulo, ir.FunctionType(I64, [I64, I64]), name="kipu.div_redondeo")
@@ -283,7 +294,8 @@ class LLVMBuilder:
         a.name, b.name = "a", "b"
         bld = ir.IRBuilder(funcion_redondeo.append_basic_block("entrada"))
         cero = ir.Constant(I64, 0)
-        # Cociente y resto permiten decidir si hay que alejar el resultado de cero.
+        # select escoge valores según una condición sin bifurcar el bloque.
+        # Aquí obtiene valores absolutos y el signo del ajuste al cociente.
         q = bld.sdiv(a, b, name="cociente")
         r = bld.srem(a, b, name="resto")
         r2 = bld.mul(r, ir.Constant(I64, 2), name="resto_x2")
@@ -295,7 +307,8 @@ class LLVMBuilder:
         bld.ret(bld.add(q, bld.select(ajustar, signo, cero), name="resultado"))
         return funcion_redondeo
 
-    # Reserva una variable global o local y recuerda su dirección por identidad del símbolo.
+    # alloca reserva una variable local en el bloque entrada de la función.
+    # Las globales pertenecen al módulo; ambos casos guardan su dirección por símbolo.
     def _alloca(self, simbolo, tipo: Tipo):
         # Los símbolos se identifican por identidad: dos ámbitos pueden usar el mismo nombre.
         if simbolo.ambito == "global":
@@ -307,7 +320,8 @@ class LLVMBuilder:
         self.variables[id(simbolo)] = ptr
         return ptr
 
-    # Guarda una cadena UTF-8 en el módulo y devuelve un puntero LLVM a ella.
+    # Conserva una cadena UTF-8 terminada en cero como constante del módulo.
+    # Devuelve un puntero i8* para que las funciones de impresión puedan leerla.
     def _cadena(self, texto: str):
         if texto not in self.cadenas:
             datos = bytearray(texto.encode("utf-8")) + b"\x00"
@@ -325,7 +339,7 @@ class LLVMBuilder:
             return valor
         return self.builder.sitofp(valor, F64)
 
-    # Convierte un decimal LLVM a entero con redondeo half-up, necesario para céntimos.
+    # Recibe un valor decimal y devuelve i64 redondeado para guardar céntimos exactos.
     def _redondear(self, valor_f64):
         """Redondeo half-up (alejándose de cero) a i64 sin depender de libm:
         x >= 0 -> trunc(x + 0.5);  x < 0 -> trunc(x - 0.5)."""
@@ -341,7 +355,8 @@ class LLVMBuilder:
             return self.builder.sitofp(valor, F64)
         return valor
 
-    # Compara valores LLVM según sus tipos; para texto llama al runtime.
+    # Recibe operador, valores y tipos; devuelve un booleano LLVM.
+    # Los textos necesitan una llamada al runtime; números usan comparaciones LLVM.
     def comparar(self, op, a, tipo_izquierda, b, tipo_derecha):
         if tipo_izquierda.es_numerico and tipo_derecha.es_numerico and DECIMAL in (tipo_izquierda, tipo_derecha):
             return self.builder.fcmp_ordered(op, self._a_double(a, tipo_izquierda), self._a_double(b, tipo_derecha), name="cmp")
@@ -354,7 +369,8 @@ class LLVMBuilder:
             return self.builder.icmp_unsigned(op, a, b, name="cmp")
         return self.builder.icmp_signed(op, a, b, name="cmp")
 
-    # Elige la instrucción LLVM según operador y tipos; devuelve valor y tipo resultante.
+    # Recibe operador, valores, tipos y nodo de origen; devuelve valor y tipo resultante.
+    # El nodo sirve para informar GEN-01 si una operación no puede generarse.
     def aritmetica(self, op, a, tipo_izquierda, b, tipo_derecha, nodo):
         """Devuelve (valor, tipo_resultado) siguiendo las reglas del sistema de tipos."""
         builder_actual = self.builder
