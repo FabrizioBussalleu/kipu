@@ -167,6 +167,54 @@ def presentar(paso_a_paso=False):
         fallidas += 1
     pausa(paso_a_paso)
 
+    print("\n=== PROGRAMAS FINANCIEROS INTERACTIVOS ===")
+    calculadora = os.path.join(RAIZ, "ejemplos", "calculadora_financiera.kp")
+    ahorro = os.path.join(RAIZ, "ejemplos", "ahorro_mensual.kp")
+    menu = ("CALCULADORA FINANCIERA KIPU\n"
+            "1. Interes simple  2. Convertir monedas  3. Descuento  4. Salir\n"
+            "Elija una opcion:\n")
+    entrada_calculadora = "1\n1000\n10%\n2\n2\n1\n100\n0.25\n3\n100\n10%\n4\n"
+    esperado_calculadora = (
+        menu + "Capital en PEN:\nTasa por periodo (porcentaje de 0 a 100):\n"
+        "Cantidad de periodos:\nInteres simple: 200.00 PEN\nCapital mas interes: 1200.00 PEN\n"
+        + menu + "Direccion: 1 PEN a USD; 2 USD a PEN:\nImporte en PEN:\n"
+        "Tasa: USD recibidos por 1 PEN:\nEquivalente: 25.00 USD\n"
+        + menu + "Precio en PEN:\nDescuento (porcentaje de 0 a 100):\n"
+        "Ahorro: 10.00 PEN\nPrecio final: 90.00 PEN\n"
+        + menu + "Fin de la calculadora.\n")
+    entrada_ahorro = "100\n10\n10%\n2\n"
+    esperado_ahorro = (
+        "SIMULADOR DE AHORRO MENSUAL KIPU\nSaldo inicial en PEN:\n"
+        "Aporte mensual en PEN:\nTasa de interes mensual (porcentaje de 0 a 100):\n"
+        "Cantidad de meses (0 a 36):\nSaldo inicial: 100.00 PEN\n"
+        "Mes 1 saldo: 120.00 PEN\nMes 2 saldo: 142.00 PEN\n"
+        "Total aportado durante los meses: 20.00 PEN\n"
+        "Intereses acumulados: 22.00 PEN\nSaldo final: 142.00 PEN\n")
+    for ruta_programa, entrada_programa, esperado_programa, funciones in (
+        (calculadora, entrada_calculadora, esperado_calculadora,
+         "menú Kipu, interés, conversión, descuento y operaciones repetidas"),
+        (ahorro, entrada_ahorro, esperado_ahorro,
+         "ciclo, recursividad, interés antes del aporte y redondeo"),
+    ):
+        resultado_programa = compilar(ruta=ruta_programa, hasta="llvm")
+        salida_programa = "\n".join(str(error) for error in resultado_programa.errores)
+        codigo_programa = 1
+        if resultado_programa.ir is not None and not resultado_programa.errores:
+            verificar_ir(resultado_programa.ir)
+            entrada_original = sys.stdin
+            try:
+                sys.stdin = io.StringIO(entrada_programa)
+                codigo_programa, salida_programa = ejecutar(resultado_programa.ir, eco=False)
+            finally:
+                sys.stdin = entrada_original
+        if mostrar(os.path.basename(ruta_programa), funciones, fuente(ruta_programa),
+                   entrada_programa, esperado_programa, salida_programa, "LLVM / JIT",
+                   codigo_programa == 0 and salida_programa == esperado_programa):
+            aprobadas += 1
+        else:
+            fallidas += 1
+    pausa(paso_a_paso)
+
     print("\n=== ENTRADAS INVÁLIDAS DURANTE JIT ===")
     entrada = "Ana\nabc\nxyz\nquizas\n"
     with tempfile.TemporaryDirectory() as carpeta:
@@ -189,5 +237,6 @@ def presentar(paso_a_paso=False):
         fallidas += 1
     print(f"\nResumen de casos mostrados: {aprobadas} aprobados, {fallidas} fallidos.")
     print("Cobertura mostrada: léxico, sintaxis, SEM-01 a SEM-15, L1-L6, 28 derivaciones, LLVM, JIT y entrada.")
+    print("Incluye el menú financiero, el ahorro mensual, el sistema tributario y sus resultados reales.")
     print("Las pruebas automáticas verifican además operadores, tipos, ámbitos, ciclos y casos límite.")
     return fallidas == 0

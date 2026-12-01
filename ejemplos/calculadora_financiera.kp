@@ -1,0 +1,85 @@
+// Calculadora interactiva: el menú, las decisiones y los cálculos se ejecutan en Kipu.
+// Las tasas de cambio indican unidades de la moneda de destino por una unidad de origen.
+
+regla interesSimple(capital: monto<PEN>, tasa: porcentaje, periodos: entero): monto<PEN> {
+    retornar capital * periodos * tasa;
+}
+
+regla precioFinal(precio: monto<PEN>, descuento: porcentaje): monto<PEN> {
+    retornar precio - precio * descuento;
+}
+
+var opcion: entero = 0;
+mientras (opcion != 4) {
+    mostrar("CALCULADORA FINANCIERA KIPU");
+    mostrar("1. Interes simple  2. Convertir monedas  3. Descuento  4. Salir");
+    mostrar("Elija una opcion:");
+    leer(opcion);
+
+    si (opcion == 1) {
+        mostrar("Capital en PEN:");
+        var capital: monto<PEN>;
+        leer(capital);
+        mostrar("Tasa por periodo (porcentaje de 0 a 100):");
+        var tasaInteres: porcentaje;
+        leer(tasaInteres);
+        mostrar("Cantidad de periodos:");
+        var periodos: entero;
+        leer(periodos);
+        si (capital < 0.00 PEN o periodos < 0) {
+            mostrar("Error: el capital y los periodos no pueden ser negativos.");
+        } sino {
+            var interes: monto<PEN> = interesSimple(capital, tasaInteres, periodos);
+            mostrar("Interes simple:", interes);
+            mostrar("Capital mas interes:", capital + interes);
+        }
+    } sino si (opcion == 2) {
+        mostrar("Direccion: 1 PEN a USD; 2 USD a PEN:");
+        var direccion: entero;
+        leer(direccion);
+        si (direccion == 1) {
+            mostrar("Importe en PEN:");
+            var soles: monto<PEN>;
+            leer(soles);
+            mostrar("Tasa: USD recibidos por 1 PEN:");
+            var dolaresPorSol: decimal;
+            leer(dolaresPorSol);
+            si (soles < 0.00 PEN o dolaresPorSol <= 0.0) {
+                mostrar("Error: el importe no puede ser negativo y la tasa debe ser positiva.");
+            } sino {
+                mostrar("Equivalente:", convertir(soles, USD, dolaresPorSol));
+            }
+        } sino si (direccion == 2) {
+            mostrar("Importe en USD:");
+            var dolares: monto<USD>;
+            leer(dolares);
+            mostrar("Tasa: PEN recibidos por 1 USD:");
+            var solesPorDolar: decimal;
+            leer(solesPorDolar);
+            si (dolares < 0.00 USD o solesPorDolar <= 0.0) {
+                mostrar("Error: el importe no puede ser negativo y la tasa debe ser positiva.");
+            } sino {
+                mostrar("Equivalente:", convertir(dolares, PEN, solesPorDolar));
+            }
+        } sino {
+            mostrar("Direccion inexistente. Elija 1 o 2.");
+        }
+    } sino si (opcion == 3) {
+        mostrar("Precio en PEN:");
+        var precio: monto<PEN>;
+        leer(precio);
+        mostrar("Descuento (porcentaje de 0 a 100):");
+        var descuento: porcentaje;
+        leer(descuento);
+        si (precio < 0.00 PEN) {
+            mostrar("Error: el precio no puede ser negativo.");
+        } sino {
+            mostrar("Ahorro:", precio * descuento);
+            mostrar("Precio final:", precioFinal(precio, descuento));
+        }
+    } sino si (opcion == 4) {
+        mostrar("Fin de la calculadora.");
+    } sino {
+        mostrar("Opcion inexistente. Elija un numero del 1 al 4.");
+    }
+}

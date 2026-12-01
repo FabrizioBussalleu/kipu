@@ -9,6 +9,8 @@ RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 COMPILADOR = os.path.join(RAIZ, "src", "kipu.py")
 PRUEBAS = os.path.join(RAIZ, "scripts", "probar_todo.py")
 INTEGRAL = os.path.join(RAIZ, "tests", "integral_tributario.kp")
+CALCULADORA = os.path.join(RAIZ, "ejemplos", "calculadora_financiera.kp")
+AHORRO = os.path.join(RAIZ, "ejemplos", "ahorro_mensual.kp")
 LEXICO = os.path.join(RAIZ, "tests", "lexico", "05_simbolos_invalidos.kp")
 SINTACTICO = os.path.join(RAIZ, "tests", "sintactico", "invalidos", "01_falta_punto_coma.kp")
 SEMANTICO = os.path.join(RAIZ, "tests", "semantico", "invalidos", "03_monedas_incompatibles.kp")
@@ -38,14 +40,20 @@ def compilar(ruta, opcion=None):
 def mostrar_menu():
     # Las mismas opciones se presentan después de cada ejecución.
     print("\n=== DEMOSTRACIÓN DEL COMPILADOR KIPU ===")
-    print("1. Ejecutar programa tributario integral")
-    print("2. Demostrar error léxico")
-    print("3. Demostrar error sintáctico")
-    print("4. Demostrar error semántico")
-    print("5. Demostrar pruebas completas paso a paso")
-    print("6. Ejecutar todas las pruebas sin pausas")
-    print("7. Compilar y ejecutar un archivo Kipu personalizado")
-    print("8. Salir")
+    print("\nPROGRAMAS INTERACTIVOS")
+    print("1. Sistema de facturación tributaria")
+    print("2. Calculadora financiera")
+    print("3. Simulador de ahorro mensual")
+    print("\nDEMOSTRACIÓN DE ERRORES")
+    print("4. Error léxico")
+    print("5. Error sintáctico")
+    print("6. Error semántico")
+    print("\nVALIDACIÓN DEL COMPILADOR")
+    print("7. Pruebas completas paso a paso")
+    print("8. Ejecutar todas las pruebas sin pausas")
+    print("\nOTRAS OPCIONES")
+    print("9. Compilar archivo personalizado")
+    print("10. Salir")
 
 
 def main():
@@ -63,7 +71,7 @@ def main():
             print("\nFin de la demostración.")
             return 0
 
-        if opcion == "8":
+        if opcion == "10":
             print("Fin de la demostración.")
             return 0
 
@@ -73,21 +81,27 @@ def main():
             print("\nIngrese los datos solicitados por el programa.")
             compilar(INTEGRAL, "ejecutar")
         elif opcion == "2":
+            print("\nIngrese los datos solicitados por la calculadora.")
+            compilar(CALCULADORA, "ejecutar")
+        elif opcion == "3":
+            print("\nIngrese los datos solicitados por el simulador.")
+            compilar(AHORRO, "ejecutar")
+        elif opcion == "4":
             mostrar_fuente(LEXICO)
             compilar(LEXICO, "--solo-lexico")
-        elif opcion == "3":
+        elif opcion == "5":
             mostrar_fuente(SINTACTICO)
             compilar(SINTACTICO, "--solo-sintactico")
-        elif opcion == "4":
+        elif opcion == "6":
             mostrar_fuente(SEMANTICO)
             compilar(SEMANTICO)
-        elif opcion == "5":
+        elif opcion == "7":
             sys.stdout.flush()
             subprocess.run([sys.executable, PRUEBAS, "--paso"], cwd=RAIZ, check=False)
-        elif opcion == "6":
+        elif opcion == "8":
             sys.stdout.flush()
             subprocess.run([sys.executable, PRUEBAS], cwd=RAIZ, check=False)
-        elif opcion == "7":
+        elif opcion == "9":
             try:
                 ruta = input("Ruta del archivo .kp: ").strip().strip('"')
             except EOFError:
@@ -101,7 +115,7 @@ def main():
             else:
                 print("No se indicó un archivo para ejecutar.")
         else:
-            print("Opción incorrecta. Elija un número del 1 al 8.")
+            print("Opción incorrecta. Elija un número del 1 al 10.")
 
         try:
             input("\nPresione ENTER para regresar al menú principal...")
