@@ -19,18 +19,54 @@ var enDolares: monto<USD> = convertir(total, USD, 0.2667);
 
 ## Requisitos
 
-- Python 3.10 o superior
-- `antlr4-python3-runtime==4.13.2` y `llvmlite` (ver `requirements.txt`). El parser ya está generado en `src/generated`, así que no se necesita Java para usar el compilador.
-- Opcional: Java 11+ para regenerar el parser; clang para generar ejecutables nativos.
+- Python 3.12 y Git. Se necesita Internet inicialmente para clonar e instalar dependencias.
+- `antlr4-python3-runtime==4.13.2` y `llvmlite==0.50.0` (ver `requirements.txt`).
+- El parser generado está incluido en `src/generated`. Para ejecutar Kipu y su JIT no se necesitan Java, ANTLR por separado ni Clang.
+- Java 11+ y el archivo `lib/antlr-4.13.2-complete.jar` solo se usan si se regenera el parser; Clang solo se necesita para intentar la compilación nativa opcional.
 
-## Instalación
+## Instalación desde cero en Windows
 
-En PowerShell (Windows 11):
+En PowerShell, clone esta rama y entre en el directorio del proyecto:
 
 ```powershell
+git clone -b cambios-Luciano https://github.com/FabrizioBussalleu/kipu.git
 cd kipu
-py -3 -m venv .venv
+```
+
+Cree su propio entorno virtual; no copie el entorno de otra computadora:
+
+```powershell
+python -m venv .venv
+```
+
+Instale en ese entorno las dos dependencias declaradas por el proyecto:
+
+```powershell
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+No hace falta copiar archivos de configuración personales ni crear un `.env`.
+
+## Demostración y pruebas
+
+Abra el menú externo para elegir programas, errores y modalidades de pruebas:
+
+```powershell
+.\.venv\Scripts\python.exe scripts/demo.py
+```
+
+El menú ofrece tres programas interactivos: el **sistema de facturación tributaria** calcula IGV, gestión y conversiones; la **calculadora financiera** permite repetir interés simple, conversión y descuento; el **simulador de ahorro mensual** muestra la evolución, aportes e intereses.
+
+Ejecute todos los casos automatizados y vea su presentación detallada:
+
+```powershell
+.\.venv\Scripts\python.exe scripts/probar_todo.py
+```
+
+También puede compilar y ejecutar directamente un archivo Kipu mediante el JIT:
+
+```powershell
+.\.venv\Scripts\python.exe src/kipu.py tests/integral_tributario.kp --ejecutar
 ```
 
 ## Uso
