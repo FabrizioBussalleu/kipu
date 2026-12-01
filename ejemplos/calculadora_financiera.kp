@@ -11,75 +11,156 @@ regla precioFinal(precio: monto<PEN>, descuento: porcentaje): monto<PEN> {
 
 var opcion: entero = 0;
 mientras (opcion != 4) {
-    mostrar("CALCULADORA FINANCIERA KIPU");
-    mostrar("1. Interes simple  2. Convertir monedas  3. Descuento  4. Salir");
-    mostrar("Elija una opcion:");
+    mostrar("============================================");
+    mostrar("        CALCULADORA FINANCIERA KIPU");
+    mostrar("============================================");
+    mostrar("");
+    mostrar("1. Calcular interes simple");
+    mostrar("2. Convertir monedas");
+    mostrar("3. Calcular descuento");
+    mostrar("4. Salir");
+    mostrar("");
+    mostrar("Seleccione una opcion:");
     leer(opcion);
+    mostrar("");
 
     si (opcion == 1) {
+        mostrar("--------------------------------------------");
+        mostrar("             INTERES SIMPLE");
+        mostrar("--------------------------------------------");
+        mostrar("");
         mostrar("Capital en PEN:");
         var capital: monto<PEN>;
         leer(capital);
-        mostrar("Tasa por periodo (porcentaje de 0 a 100):");
+        mostrar("");
+        mostrar("Tasa por periodo (0 a 100%):");
         var tasaInteres: porcentaje;
         leer(tasaInteres);
+        mostrar("");
         mostrar("Cantidad de periodos:");
         var periodos: entero;
         leer(periodos);
+        mostrar("");
         si (capital < 0.00 PEN o periodos < 0) {
+            mostrar("--------------------------------------------");
+            mostrar("ERROR EN LOS DATOS");
             mostrar("Error: el capital y los periodos no pueden ser negativos.");
         } sino {
             var interes: monto<PEN> = interesSimple(capital, tasaInteres, periodos);
-            mostrar("Interes simple:", interes);
+            mostrar("--------------------------------------------");
+            mostrar("RESULTADO");
+            mostrar("--------------------------------------------");
+            mostrar("");
+            mostrar("Capital inicial:    ", capital);
+            mostrar("Interes simple:     ", interes);
             mostrar("Capital mas interes:", capital + interes);
         }
+        mostrar("");
+        mostrar("============================================");
+        mostrar("");
     } sino si (opcion == 2) {
-        mostrar("Direccion: 1 PEN a USD; 2 USD a PEN:");
+        mostrar("--------------------------------------------");
+        mostrar("          CONVERSION DE MONEDAS");
+        mostrar("--------------------------------------------");
+        mostrar("");
+        mostrar("1. Convertir PEN a USD");
+        mostrar("2. Convertir USD a PEN");
+        mostrar("");
+        mostrar("Seleccione la direccion:");
         var direccion: entero;
         leer(direccion);
+        mostrar("");
         si (direccion == 1) {
             mostrar("Importe en PEN:");
             var soles: monto<PEN>;
             leer(soles);
-            mostrar("Tasa: USD recibidos por 1 PEN:");
+            mostrar("");
+            mostrar("Tasa de cambio (USD por cada PEN):");
             var dolaresPorSol: decimal;
             leer(dolaresPorSol);
+            mostrar("");
             si (soles < 0.00 PEN o dolaresPorSol <= 0.0) {
+                mostrar("--------------------------------------------");
+                mostrar("ERROR EN LOS DATOS");
                 mostrar("Error: el importe no puede ser negativo y la tasa debe ser positiva.");
             } sino {
-                mostrar("Equivalente:", convertir(soles, USD, dolaresPorSol));
+                mostrar("--------------------------------------------");
+                mostrar("RESULTADO");
+                mostrar("--------------------------------------------");
+                mostrar("");
+                mostrar("Importe original:   ", soles);
+                mostrar("Tasa de cambio:     ", dolaresPorSol);
+                mostrar("Equivalente:        ", convertir(soles, USD, dolaresPorSol));
             }
         } sino si (direccion == 2) {
             mostrar("Importe en USD:");
             var dolares: monto<USD>;
             leer(dolares);
-            mostrar("Tasa: PEN recibidos por 1 USD:");
+            mostrar("");
+            mostrar("Tasa de cambio (PEN por cada USD):");
             var solesPorDolar: decimal;
             leer(solesPorDolar);
+            mostrar("");
             si (dolares < 0.00 USD o solesPorDolar <= 0.0) {
+                mostrar("--------------------------------------------");
+                mostrar("ERROR EN LOS DATOS");
                 mostrar("Error: el importe no puede ser negativo y la tasa debe ser positiva.");
             } sino {
-                mostrar("Equivalente:", convertir(dolares, PEN, solesPorDolar));
+                mostrar("--------------------------------------------");
+                mostrar("RESULTADO");
+                mostrar("--------------------------------------------");
+                mostrar("");
+                mostrar("Importe original:   ", dolares);
+                mostrar("Tasa de cambio:     ", solesPorDolar);
+                mostrar("Equivalente:        ", convertir(dolares, PEN, solesPorDolar));
             }
         } sino {
+            mostrar("--------------------------------------------");
+            mostrar("OPCION INVALIDA");
             mostrar("Direccion inexistente. Elija 1 o 2.");
         }
+        mostrar("");
+        mostrar("============================================");
+        mostrar("");
     } sino si (opcion == 3) {
+        mostrar("--------------------------------------------");
+        mostrar("           CALCULO DE DESCUENTO");
+        mostrar("--------------------------------------------");
+        mostrar("");
         mostrar("Precio en PEN:");
         var precio: monto<PEN>;
         leer(precio);
-        mostrar("Descuento (porcentaje de 0 a 100):");
+        mostrar("");
+        mostrar("Descuento (0 a 100%):");
         var descuento: porcentaje;
         leer(descuento);
+        mostrar("");
         si (precio < 0.00 PEN) {
+            mostrar("--------------------------------------------");
+            mostrar("ERROR EN LOS DATOS");
             mostrar("Error: el precio no puede ser negativo.");
         } sino {
-            mostrar("Ahorro:", precio * descuento);
-            mostrar("Precio final:", precioFinal(precio, descuento));
+            mostrar("--------------------------------------------");
+            mostrar("RESULTADO");
+            mostrar("--------------------------------------------");
+            mostrar("");
+            mostrar("Precio original:    ", precio);
+            mostrar("Descuento aplicado: ", descuento);
+            mostrar("Ahorro:             ", precio * descuento);
+            mostrar("Precio final:       ", precioFinal(precio, descuento));
         }
+        mostrar("");
+        mostrar("============================================");
+        mostrar("");
     } sino si (opcion == 4) {
+        mostrar("--------------------------------------------");
         mostrar("Fin de la calculadora.");
+        mostrar("============================================");
     } sino {
+        mostrar("--------------------------------------------");
+        mostrar("OPCION INVALIDA");
         mostrar("Opcion inexistente. Elija un numero del 1 al 4.");
+        mostrar("============================================");
+        mostrar("");
     }
 }

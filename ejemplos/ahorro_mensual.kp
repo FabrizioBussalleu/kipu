@@ -10,34 +10,59 @@ regla saldoProyectado(saldo: monto<PEN>, aporte: monto<PEN>, tasa: porcentaje, m
     sino { retornar saldoProyectado(saldoSiguiente(saldo, aporte, tasa), aporte, tasa, meses - 1); }
 }
 
-mostrar("SIMULADOR DE AHORRO MENSUAL KIPU");
+mostrar("============================================");
+mostrar("         SIMULADOR DE AHORRO KIPU");
+mostrar("============================================");
+mostrar("");
+mostrar("--------------------------------------------");
+mostrar("ENTRADA DE DATOS");
+mostrar("--------------------------------------------");
+mostrar("");
 mostrar("Saldo inicial en PEN:");
 var inicial: monto<PEN>;
 leer(inicial);
+mostrar("");
 mostrar("Aporte mensual en PEN:");
 var aporte: monto<PEN>;
 leer(aporte);
+mostrar("");
 mostrar("Tasa de interes mensual (porcentaje de 0 a 100):");
 var tasa: porcentaje;
 leer(tasa);
+mostrar("");
 mostrar("Cantidad de meses (0 a 36):");
 var meses: entero;
 leer(meses);
+mostrar("");
 
 si (inicial < 0.00 PEN o aporte < 0.00 PEN o meses < 0 o meses > 36) {
+    mostrar("--------------------------------------------");
+    mostrar("ERROR EN LOS DATOS");
     mostrar("Error: saldo y aporte no negativos; meses entre 0 y 36.");
+    mostrar("============================================");
 } sino {
-    mostrar("Saldo inicial:", inicial);
+    mostrar("--------------------------------------------");
+    mostrar("EVOLUCION DEL AHORRO");
+    mostrar("--------------------------------------------");
+    mostrar("");
     var saldo: monto<PEN> = inicial;
     var totalAportado: monto<PEN> = 0.00 PEN;
     para mes desde 1 hasta meses {
         saldo = saldoSiguiente(saldo, aporte, tasa);
         totalAportado += aporte;
-        mostrar("Mes", mes, "saldo:", saldo);
+        mostrar("Mes", mes, "| Saldo:", saldo);
     }
     // La regla recursiva calcula el mismo saldo final por un camino distinto al ciclo.
     var finalRecursivo: monto<PEN> = saldoProyectado(inicial, aporte, tasa, meses);
-    mostrar("Total aportado durante los meses:", totalAportado);
-    mostrar("Intereses acumulados:", finalRecursivo - inicial - totalAportado);
-    mostrar("Saldo final:", finalRecursivo);
+    mostrar("");
+    mostrar("--------------------------------------------");
+    mostrar("RESUMEN FINAL");
+    mostrar("--------------------------------------------");
+    mostrar("");
+    mostrar("Saldo inicial:     ", inicial);
+    mostrar("Total aportado:    ", totalAportado);
+    mostrar("Intereses generados:", finalRecursivo - inicial - totalAportado);
+    mostrar("Saldo final:       ", finalRecursivo);
+    mostrar("");
+    mostrar("============================================");
 }

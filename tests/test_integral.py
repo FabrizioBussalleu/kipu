@@ -83,30 +83,59 @@ class PruebasIntegrales(unittest.TestCase):
 
         # Resultados calculados con céntimos: 2 pedidos = 50.10 + 9.02 + 2.00.
         # Tres pedidos = 75.15 + 13.53 + 3.00; convertir multiplica y redondea.
-        cabecera = ("SISTEMA DE FACTURACION KIPU\nCliente:\nCantidad de pedidos:\n"
-                    "Tasa de cambio a USD:\nCuenta activa (verdadero/falso):\n"
-                    "RESULTADO TRIBUTARIO\n")
+        cabecera = (
+            "============================================\n"
+            "        SISTEMA DE FACTURACION KIPU\n"
+            "============================================\n\n"
+            "Cliente:\n\nValor por pedido: 25.05 PEN\n\n"
+            "Cantidad de pedidos:\n\nTasa de cambio a USD:\n\n"
+            "Cuenta activa (verdadero/falso):\n\n"
+            "--------------------------------------------\n"
+            "           RESULTADO TRIBUTARIO\n"
+            "--------------------------------------------\n\n")
         escenarios = [
             ("Ana\n2\n0.5\nverdadero\n",
-             "Subtotal: 50.10 PEN IGV: 9.02 PEN Gestion: 2.00 PEN\n"
-             "Cliente: Ana aprobado 61.12 PEN 30.56 USD 15.28 EUR\n"
-             "CONTROL INTERNO\nRevisados: 2 Pares: 1 Promedio: 1.0 Tasa IGV: 18% Activo: verdadero\n"),
+             "Cliente: Ana\nCantidad de pedidos: 2\nValor por pedido: 25.05 PEN\n\n"
+             "Subtotal:          50.10 PEN\nIGV (18%):         9.02 PEN\n"
+             "Gestion:           2.00 PEN\n\n--------------------------------------------\n"
+             "Estado: Aprobado\nTotal PEN:         61.12 PEN\n"
+             "Total USD:         30.56 USD\nTotal EUR:         15.28 EUR\n"
+             "--------------------------------------------\n\nCONTROL INTERNO\n\n"
+             "Revisados: 2\nPares: 1\nPromedio: 1.0\nTasa IGV: 18%\nActivo: verdadero\n\n"
+             "============================================\n"),
             ("Luis\n0\n0.5\nverdadero\n",
-             "Subtotal: 0.00 PEN IGV: 0.00 PEN Gestion: 0.00 PEN\n"
-             "Cliente: Luis sin cobro 0.00 PEN\n"
-             "CONTROL INTERNO\nRevisados: 0 Pares: 0 Promedio: 0.0 Tasa IGV: 18% Activo: verdadero\n"),
+             "Cliente: Luis\nCantidad de pedidos: 0\nValor por pedido: 25.05 PEN\n\n"
+             "Subtotal:          0.00 PEN\nIGV (18%):         0.00 PEN\n"
+             "Gestion:           0.00 PEN\n\n--------------------------------------------\n"
+             "Estado: Sin cobro\nTotal PEN:         0.00 PEN\n"
+             "--------------------------------------------\n\nCONTROL INTERNO\n\n"
+             "Revisados: 0\nPares: 0\nPromedio: 0.0\nTasa IGV: 18%\nActivo: verdadero\n\n"
+             "============================================\n"),
             ("Sol\n3\n0.0\nfalso\n",
-             "Subtotal: 75.15 PEN IGV: 13.53 PEN Gestion: 3.00 PEN\n"
-             "Cliente: Sol sin cobro 91.68 PEN\n"
-             "CONTROL INTERNO\nRevisados: 3 Pares: 1 Promedio: 1.5 Tasa IGV: 18% Activo: falso\n"),
+             "Cliente: Sol\nCantidad de pedidos: 3\nValor por pedido: 25.05 PEN\n\n"
+             "Subtotal:          75.15 PEN\nIGV (18%):         13.53 PEN\n"
+             "Gestion:           3.00 PEN\n\n--------------------------------------------\n"
+             "Estado: Sin cobro\nTotal PEN:         91.68 PEN\n"
+             "--------------------------------------------\n\nCONTROL INTERNO\n\n"
+             "Revisados: 3\nPares: 1\nPromedio: 1.5\nTasa IGV: 18%\nActivo: falso\n\n"
+             "============================================\n"),
             ("Eva\n3\n0.0\nverdadero\n",
-             "Subtotal: 75.15 PEN IGV: 13.53 PEN Gestion: 3.00 PEN\n"
-             "Cliente: Eva sin cobro 91.68 PEN\n"
-             "CONTROL INTERNO\nRevisados: 3 Pares: 1 Promedio: 1.5 Tasa IGV: 18% Activo: verdadero\n"),
+             "Cliente: Eva\nCantidad de pedidos: 3\nValor por pedido: 25.05 PEN\n\n"
+             "Subtotal:          75.15 PEN\nIGV (18%):         13.53 PEN\n"
+             "Gestion:           3.00 PEN\n\n--------------------------------------------\n"
+             "Estado: Sin cobro\nTotal PEN:         91.68 PEN\n"
+             "--------------------------------------------\n\nCONTROL INTERNO\n\n"
+             "Revisados: 3\nPares: 1\nPromedio: 1.5\nTasa IGV: 18%\nActivo: verdadero\n\n"
+             "============================================\n"),
             ("Noe\n3\n0.25\nverdadero\n",
-             "Subtotal: 75.15 PEN IGV: 13.53 PEN Gestion: 3.00 PEN\n"
-             "Cliente: Noe aprobado 91.68 PEN 22.92 USD 22.92 EUR\n"
-             "CONTROL INTERNO\nRevisados: 3 Pares: 1 Promedio: 1.5 Tasa IGV: 18% Activo: verdadero\n"),
+             "Cliente: Noe\nCantidad de pedidos: 3\nValor por pedido: 25.05 PEN\n\n"
+             "Subtotal:          75.15 PEN\nIGV (18%):         13.53 PEN\n"
+             "Gestion:           3.00 PEN\n\n--------------------------------------------\n"
+             "Estado: Aprobado\nTotal PEN:         91.68 PEN\n"
+             "Total USD:         22.92 USD\nTotal EUR:         22.92 EUR\n"
+             "--------------------------------------------\n\nCONTROL INTERNO\n\n"
+             "Revisados: 3\nPares: 1\nPromedio: 1.5\nTasa IGV: 18%\nActivo: verdadero\n\n"
+             "============================================\n"),
         ]
         entrada_original = sys.stdin
         try:

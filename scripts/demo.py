@@ -14,13 +14,54 @@ AHORRO = os.path.join(RAIZ, "ejemplos", "ahorro_mensual.kp")
 LEXICO = os.path.join(RAIZ, "tests", "lexico", "05_simbolos_invalidos.kp")
 SINTACTICO = os.path.join(RAIZ, "tests", "sintactico", "invalidos", "01_falta_punto_coma.kp")
 SEMANTICO = os.path.join(RAIZ, "tests", "semantico", "invalidos", "03_monedas_incompatibles.kp")
+sys.path.insert(0, os.path.join(RAIZ, "src"))
+from kipu import compilar as analizar
 
 
-def mostrar_fuente(ruta):
-    # Muestra el ejemplo inválido para relacionar cada diagnóstico con su línea.
-    print(f"\nCódigo fuente: {ruta}")
+def mostrar_error(ruta, titulo):
+    # El resultado del compilador determina los diagnósticos y las etapas ejecutadas.
+    resultado = analizar(ruta=ruta, hasta="llvm")
+    print("=" * 44)
+    print(f"DEMOSTRACIÓN DE ERROR {titulo}")
+    print("=" * 44)
+    print(f"\nArchivo: {os.path.basename(ruta)}")
+    print("\n" + "-" * 44)
+    print("CÓDIGO FUENTE")
+    print("-" * 44 + "\n")
     with open(ruta, encoding="utf-8") as archivo:
-        print(archivo.read())
+        for numero, linea in enumerate(archivo, 1):
+            print(f"{numero:>3} | {linea.rstrip()}")
+    print("\n" + "-" * 44)
+    print("ETAPAS DE COMPILACIÓN")
+    print("-" * 44 + "\n")
+    fases = (
+        ("LEX", "Análisis léxico", True),
+        ("SIN", "Análisis sintáctico", resultado.arbol is not None),
+        ("SEM", "Análisis semántico", resultado.semantico is not None),
+        ("GEN", "Generación LLVM IR", resultado.ir is not None),
+    )
+    for codigo, nombre, ejecutada in fases:
+        cantidad = sum(error.fase == codigo for error in resultado.errores)
+        if cantidad:
+            print(f"[ERROR]   {nombre}: {cantidad} error(es)")
+        elif ejecutada:
+            print(f"[OK]      {nombre}")
+        else:
+            print(f"[OMITIDO] {nombre}")
+    print("\n" + "-" * 44)
+    print("ERRORES DETECTADOS")
+    print("-" * 44 + "\n")
+    for numero, error in enumerate(resultado.errores, 1):
+        print(f"Error {numero} - {error.codigo}")
+        print(f"Línea: {error.linea} | Columna: {error.columna}")
+        print(str(error) + "\n")
+    print("=" * 44)
+    if resultado.errores:
+        print("RESULTADO: COMPILACIÓN RECHAZADA")
+    else:
+        print("RESULTADO: COMPILACIÓN ACEPTADA")
+    print(f"Total de errores: {len(resultado.errores)}")
+    print("=" * 44)
 
 
 def compilar(ruta, opcion=None):
@@ -39,21 +80,24 @@ def compilar(ruta, opcion=None):
 
 def mostrar_menu():
     # Las mismas opciones se presentan después de cada ejecución.
-    print("\n=== DEMOSTRACIÓN DEL COMPILADOR KIPU ===")
-    print("\nPROGRAMAS INTERACTIVOS")
-    print("1. Sistema de facturación tributaria")
-    print("2. Calculadora financiera")
-    print("3. Simulador de ahorro mensual")
+    print("=" * 44)
+    print("           COMPILADOR KIPU 0.3.0")
+    print("=" * 44)
+    print("\nPROGRAMAS INTERACTIVOS\n")
+    print("  1. Sistema de facturación tributaria")
+    print("  2. Calculadora financiera")
+    print("  3. Simulador de ahorro mensual")
     print("\nDEMOSTRACIÓN DE ERRORES")
-    print("4. Error léxico")
-    print("5. Error sintáctico")
-    print("6. Error semántico")
-    print("\nVALIDACIÓN DEL COMPILADOR")
-    print("7. Pruebas completas paso a paso")
-    print("8. Ejecutar todas las pruebas sin pausas")
-    print("\nOTRAS OPCIONES")
-    print("9. Compilar archivo personalizado")
-    print("10. Salir")
+    print("\n  4. Error léxico")
+    print("  5. Error sintáctico")
+    print("  6. Error semántico")
+    print("\nVALIDACIÓN DEL COMPILADOR\n")
+    print("  7. Pruebas completas paso a paso")
+    print("  8. Ejecutar todas las pruebas sin pausas")
+    print("\nOTRAS OPCIONES\n")
+    print("  9. Compilar archivo personalizado")
+    print("  0. Salir")
+    print("\n" + "=" * 44)
 
 
 def main():
@@ -71,7 +115,7 @@ def main():
             print("\nFin de la demostración.")
             return 0
 
-        if opcion == "10":
+        if opcion == "0":
             print("Fin de la demostración.")
             return 0
 
@@ -87,14 +131,11 @@ def main():
             print("\nIngrese los datos solicitados por el simulador.")
             compilar(AHORRO, "ejecutar")
         elif opcion == "4":
-            mostrar_fuente(LEXICO)
-            compilar(LEXICO, "--solo-lexico")
+            mostrar_error(LEXICO, "LÉXICO")
         elif opcion == "5":
-            mostrar_fuente(SINTACTICO)
-            compilar(SINTACTICO, "--solo-sintactico")
+            mostrar_error(SINTACTICO, "SINTÁCTICO")
         elif opcion == "6":
-            mostrar_fuente(SEMANTICO)
-            compilar(SEMANTICO)
+            mostrar_error(SEMANTICO, "SEMÁNTICO")
         elif opcion == "7":
             sys.stdout.flush()
             subprocess.run([sys.executable, PRUEBAS, "--paso"], cwd=RAIZ, check=False)
@@ -115,7 +156,9 @@ def main():
             else:
                 print("No se indicó un archivo para ejecutar.")
         else:
-            print("Opción incorrecta. Elija un número del 1 al 10.")
+            print("=" * 44)
+            print("OPCIÓN INCORRECTA. Elija un número del 0 al 9.")
+            print("=" * 44)
 
         try:
             input("\nPresione ENTER para regresar al menú principal...")

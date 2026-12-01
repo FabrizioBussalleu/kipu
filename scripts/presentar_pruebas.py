@@ -28,21 +28,66 @@ def fuente(ruta):
         return archivo.read()
 
 
-def mostrar(nombre, funciones, codigo, entrada, esperado, obtenido, etapa, aprobado):
-    print(f"\nPRUEBA: {nombre}")
-    print(f"FUNCIONALIDADES: {funciones}")
-    print("CÓDIGO FUENTE:")
-    print(codigo)
+def mostrar_grupo(titulo):
+    print("\n" + "=" * 44)
+    print("       VALIDACIÓN DEL COMPILADOR KIPU")
+    print("=" * 44)
+    print(f"GRUPO: {titulo}")
+
+
+def mostrar(nombre, funciones, codigo, entrada, esperado, obtenido, etapa, aprobado,
+            grupo, diagnosticos="", rechazado="", programa_valido=False):
+    print("\n" + "=" * 44)
+    print(f"GRUPO: {grupo}")
+    print(f"Prueba: {nombre}")
+    print(f"Objetivo: {funciones}")
+    print("\n" + "-" * 44)
+    print("CÓDIGO FUENTE")
+    print("-" * 44 + "\n")
+    for numero, linea in enumerate(codigo.splitlines(), 1):
+        print(f"{numero:>3} | {linea}")
     if entrada is not None:
-        print(f"DATOS DE ENTRADA: {entrada!r}")
-    print(f"ETAPA: {etapa}")
-    print(f"ESPERADO:\n{esperado}")
-    print(f"OBTENIDO:\n{obtenido}")
-    print("ESTADO: APROBADA" if aprobado else "ESTADO: FALLIDA")
+        print("\n" + "-" * 44)
+        print("DATOS DE ENTRADA")
+        print("-" * 44 + "\n")
+        for numero, linea in enumerate(entrada.splitlines(), 1):
+            print(f"{numero:>3} | {linea}")
+    print("\n" + "-" * 44)
+    print(f"ETAPA EVALUADA: {etapa}")
+    print("-" * 44)
+    if diagnosticos:
+        print(f"Errores esperados: {len(esperado.split())}")
+        print(f"Errores detectados: {len(diagnosticos.splitlines())}")
+    print(f"\nRESULTADO ESPERADO\n{esperado}")
+    print(f"RESULTADO OBTENIDO\n{obtenido}")
+    if diagnosticos:
+        print("-" * 44)
+        print("DIAGNÓSTICOS DEL COMPILADOR")
+        print("-" * 44)
+        print(diagnosticos)
+    if not aprobado:
+        print("-" * 44)
+        print("DIFERENCIAS ENTRE ESPERADO Y OBTENIDO")
+        lineas_esperadas = esperado.splitlines()
+        lineas_obtenidas = obtenido.splitlines()
+        for indice in range(max(len(lineas_esperadas), len(lineas_obtenidas))):
+            linea_esperada = lineas_esperadas[indice] if indice < len(lineas_esperadas) else "<sin línea>"
+            linea_obtenida = lineas_obtenidas[indice] if indice < len(lineas_obtenidas) else "<sin línea>"
+            if linea_esperada != linea_obtenida:
+                print(f"Línea {indice + 1}: esperado {linea_esperada!r}; obtenido {linea_obtenida!r}")
+    print("=" * 44)
+    print("RESULTADO: PRUEBA APROBADA" if aprobado else "RESULTADO: PRUEBA FALLIDA")
+    if rechazado and aprobado:
+        print(f"{rechazado.capitalize()} rechazada correctamente.")
+    elif programa_valido and aprobado:
+        print("Programa válido y resultado esperado.")
+    elif aprobado:
+        print("Resultado esperado confirmado.")
+    print("=" * 44)
     return aprobado
 
 
-def caso_error(ruta, etapa, funciones):
+def caso_error(ruta, etapa, funciones, grupo):
     codigo = fuente(ruta)
     esperado = codigo.splitlines()[0].split(":", 1)[1].split()
     resultado = compilar(ruta=ruta, hasta=etapa)
@@ -53,8 +98,8 @@ def caso_error(ruta, etapa, funciones):
     else:
         aprobado = marcas == esperado
     return mostrar(os.path.basename(ruta), funciones, codigo, None,
-                   " ".join(esperado), f"{' '.join(marcas)}\n{diagnosticos}",
-                   etapa.upper(), aprobado)
+                   " ".join(esperado), " ".join(marcas), etapa.upper(), aprobado,
+                   grupo, diagnosticos, rechazado="compilación")
 
 
 def presentar(paso_a_paso=False):
@@ -66,26 +111,27 @@ def presentar(paso_a_paso=False):
         ("SINTÁCTICO", "sintactico/invalidos/01_falta_punto_coma.kp", "estructura de declaración"),
     ]
     for titulo, archivo, funciones in grupos:
-        print(f"\n=== {titulo} ===")
+        mostrar_grupo(titulo)
         ruta = os.path.join(RAIZ, "tests", *archivo.split("/"))
         etapa = {"LÉXICO": "lexico", "SINTÁCTICO": "sintactico", "SEMÁNTICO": "semantico"}[titulo]
-        if caso_error(ruta, etapa, funciones):
+        if caso_error(ruta, etapa, funciones, titulo):
             aprobadas += 1
         else:
             fallidas += 1
         pausa(paso_a_paso)
 
-    print("\n=== SEMÁNTICO: 15 DIAGNÓSTICOS ===")
+    mostrar_grupo("SEMÁNTICO: 15 DIAGNÓSTICOS")
     carpeta = os.path.join(RAIZ, "tests", "semantico", "invalidos")
     for nombre in sorted(os.listdir(carpeta)):
         if nombre.endswith(".kp"):
-            if caso_error(os.path.join(carpeta, nombre), "semantico", "tipos, ámbitos y reglas"):
+            if caso_error(os.path.join(carpeta, nombre), "semantico", "tipos, ámbitos y reglas",
+                          "SEMÁNTICO: 15 DIAGNÓSTICOS"):
                 aprobadas += 1
             else:
                 fallidas += 1
     pausa(paso_a_paso)
 
-    print("\n=== GRAMÁTICA Y DERIVACIONES ===")
+    mostrar_grupo("GRAMÁTICA Y DERIVACIONES")
     incumplimientos = verificar(os.path.join(RAIZ, "grammar", "Kipu.g4"))
     reglas = producciones()
     cantidad = 0
@@ -102,13 +148,14 @@ def presentar(paso_a_paso=False):
     if mostrar("Forma estándar de Kipu", "gramática L1-L6 y derivaciones más a la izquierda",
                CONSTRUCCIONES[0]["ejemplos"][0], None,
                "28 derivaciones válidas; 0 incumplimientos L1-L6", obtenido,
-               "SINTÁCTICO / GRAMÁTICA", cantidad == 28 and not incumplimientos):
+               "SINTÁCTICO / GRAMÁTICA", cantidad == 28 and not incumplimientos,
+               "GRAMÁTICA Y DERIVACIONES"):
         aprobadas += 1
     else:
         fallidas += 1
     pausa(paso_a_paso)
 
-    print("\n=== PROGRAMAS LLVM: OPERADORES Y CONSTRUCCIONES ===")
+    mostrar_grupo("PROGRAMAS LLVM: OPERADORES Y CONSTRUCCIONES")
     carpeta_llvm = os.path.join(RAIZ, "tests", "llvm")
     funciones_llvm = {
         "01_aritmetica.kp": "variables, asignaciones y aritmética",
@@ -133,21 +180,35 @@ def presentar(paso_a_paso=False):
             salida_llvm = "\n".join(str(error) for error in resultado_llvm.errores)
         if mostrar(nombre, funciones_llvm[nombre],
                    fuente(ruta_llvm), None, esperado_llvm, salida_llvm,
-                   "LLVM / JIT", codigo_llvm == 0 and salida_llvm == esperado_llvm):
+                   "LLVM / JIT", codigo_llvm == 0 and salida_llvm == esperado_llvm,
+                   "PROGRAMAS LLVM: OPERADORES Y CONSTRUCCIONES", programa_valido=True):
             aprobadas += 1
         else:
             fallidas += 1
     pausa(paso_a_paso)
 
-    print("\n=== GENERACIÓN LLVM Y EJECUCIÓN JIT ===")
+    mostrar_grupo("GENERACIÓN LLVM Y EJECUCIÓN JIT")
     ruta = os.path.join(RAIZ, "tests", "integral_tributario.kp")
     codigo = fuente(ruta)
     entrada = "Ana\n2\n0.5\nverdadero\n"
-    esperado = ("SISTEMA DE FACTURACION KIPU\nCliente:\nCantidad de pedidos:\n"
-                "Tasa de cambio a USD:\nCuenta activa (verdadero/falso):\n"
-                "RESULTADO TRIBUTARIO\nSubtotal: 50.10 PEN IGV: 9.02 PEN Gestion: 2.00 PEN\n"
-                "Cliente: Ana aprobado 61.12 PEN 30.56 USD 15.28 EUR\nCONTROL INTERNO\n"
-                "Revisados: 2 Pares: 1 Promedio: 1.0 Tasa IGV: 18% Activo: verdadero\n")
+    esperado = (
+        "============================================\n"
+        "        SISTEMA DE FACTURACION KIPU\n"
+        "============================================\n\n"
+        "Cliente:\n\nValor por pedido: 25.05 PEN\n\n"
+        "Cantidad de pedidos:\n\nTasa de cambio a USD:\n\n"
+        "Cuenta activa (verdadero/falso):\n\n"
+        "--------------------------------------------\n"
+        "           RESULTADO TRIBUTARIO\n"
+        "--------------------------------------------\n\n"
+        "Cliente: Ana\nCantidad de pedidos: 2\nValor por pedido: 25.05 PEN\n\n"
+        "Subtotal:          50.10 PEN\nIGV (18%):         9.02 PEN\n"
+        "Gestion:           2.00 PEN\n\n--------------------------------------------\n"
+        "Estado: Aprobado\nTotal PEN:         61.12 PEN\n"
+        "Total USD:         30.56 USD\nTotal EUR:         15.28 EUR\n"
+        "--------------------------------------------\n\nCONTROL INTERNO\n\n"
+        "Revisados: 2\nPares: 1\nPromedio: 1.0\nTasa IGV: 18%\nActivo: verdadero\n\n"
+        "============================================\n")
     resultado = compilar(ruta=ruta, hasta="llvm")
     salida = ""
     codigo_salida = 1
@@ -161,35 +222,54 @@ def presentar(paso_a_paso=False):
             sys.stdin = entrada_original
     aprobado = codigo_salida == 0 and salida == esperado
     if mostrar("Facturación integral", "tipos, ámbitos, ciclos, reglas, IR válido, redondeo y JIT",
-               codigo, entrada, esperado, salida, "LLVM / JIT", aprobado):
+               codigo, entrada, esperado, salida, "LLVM / JIT", aprobado,
+               "GENERACIÓN LLVM Y EJECUCIÓN JIT", programa_valido=True):
         aprobadas += 1
     else:
         fallidas += 1
     pausa(paso_a_paso)
 
-    print("\n=== PROGRAMAS FINANCIEROS INTERACTIVOS ===")
+    mostrar_grupo("PROGRAMAS FINANCIEROS INTERACTIVOS")
     calculadora = os.path.join(RAIZ, "ejemplos", "calculadora_financiera.kp")
     ahorro = os.path.join(RAIZ, "ejemplos", "ahorro_mensual.kp")
-    menu = ("CALCULADORA FINANCIERA KIPU\n"
-            "1. Interes simple  2. Convertir monedas  3. Descuento  4. Salir\n"
-            "Elija una opcion:\n")
+    borde = "============================================\n"
+    seccion = "--------------------------------------------\n"
+    menu = (borde + "        CALCULADORA FINANCIERA KIPU\n" + borde + "\n"
+            "1. Calcular interes simple\n2. Convertir monedas\n"
+            "3. Calcular descuento\n4. Salir\n\nSeleccione una opcion:\n\n")
     entrada_calculadora = "1\n1000\n10%\n2\n2\n1\n100\n0.25\n3\n100\n10%\n4\n"
     esperado_calculadora = (
-        menu + "Capital en PEN:\nTasa por periodo (porcentaje de 0 a 100):\n"
-        "Cantidad de periodos:\nInteres simple: 200.00 PEN\nCapital mas interes: 1200.00 PEN\n"
-        + menu + "Direccion: 1 PEN a USD; 2 USD a PEN:\nImporte en PEN:\n"
-        "Tasa: USD recibidos por 1 PEN:\nEquivalente: 25.00 USD\n"
-        + menu + "Precio en PEN:\nDescuento (porcentaje de 0 a 100):\n"
-        "Ahorro: 10.00 PEN\nPrecio final: 90.00 PEN\n"
-        + menu + "Fin de la calculadora.\n")
+        menu + seccion + "             INTERES SIMPLE\n" + seccion + "\n"
+        "Capital en PEN:\n\nTasa por periodo (0 a 100%):\n\nCantidad de periodos:\n\n"
+        + seccion + "RESULTADO\n" + seccion + "\n"
+        "Capital inicial:     1000.00 PEN\nInteres simple:      200.00 PEN\n"
+        "Capital mas interes: 1200.00 PEN\n\n" + borde + "\n"
+        + menu + seccion + "          CONVERSION DE MONEDAS\n" + seccion + "\n"
+        "1. Convertir PEN a USD\n2. Convertir USD a PEN\n\n"
+        "Seleccione la direccion:\n\nImporte en PEN:\n\n"
+        "Tasa de cambio (USD por cada PEN):\n\n"
+        + seccion + "RESULTADO\n" + seccion + "\n"
+        "Importe original:    100.00 PEN\nTasa de cambio:      0.25\n"
+        "Equivalente:         25.00 USD\n\n" + borde + "\n"
+        + menu + seccion + "           CALCULO DE DESCUENTO\n" + seccion + "\n"
+        "Precio en PEN:\n\nDescuento (0 a 100%):\n\n"
+        + seccion + "RESULTADO\n" + seccion + "\n"
+        "Precio original:     100.00 PEN\nDescuento aplicado:  10%\n"
+        "Ahorro:              10.00 PEN\nPrecio final:        90.00 PEN\n\n" + borde + "\n"
+        + menu + seccion + "Fin de la calculadora.\n" + borde)
     entrada_ahorro = "100\n10\n10%\n2\n"
     esperado_ahorro = (
-        "SIMULADOR DE AHORRO MENSUAL KIPU\nSaldo inicial en PEN:\n"
-        "Aporte mensual en PEN:\nTasa de interes mensual (porcentaje de 0 a 100):\n"
-        "Cantidad de meses (0 a 36):\nSaldo inicial: 100.00 PEN\n"
-        "Mes 1 saldo: 120.00 PEN\nMes 2 saldo: 142.00 PEN\n"
-        "Total aportado durante los meses: 20.00 PEN\n"
-        "Intereses acumulados: 22.00 PEN\nSaldo final: 142.00 PEN\n")
+        borde + "         SIMULADOR DE AHORRO KIPU\n" + borde + "\n"
+        + seccion + "ENTRADA DE DATOS\n" + seccion + "\n"
+        "Saldo inicial en PEN:\n\nAporte mensual en PEN:\n\n"
+        "Tasa de interes mensual (porcentaje de 0 a 100):\n\n"
+        "Cantidad de meses (0 a 36):\n\n"
+        + seccion + "EVOLUCION DEL AHORRO\n" + seccion + "\n"
+        "Mes 1 | Saldo: 120.00 PEN\nMes 2 | Saldo: 142.00 PEN\n\n"
+        + seccion + "RESUMEN FINAL\n" + seccion + "\n"
+        "Saldo inicial:      100.00 PEN\nTotal aportado:     20.00 PEN\n"
+        "Intereses generados: 22.00 PEN\nSaldo final:        142.00 PEN\n\n"
+        + borde)
     for ruta_programa, entrada_programa, esperado_programa, funciones in (
         (calculadora, entrada_calculadora, esperado_calculadora,
          "menú Kipu, interés, conversión, descuento y operaciones repetidas"),
@@ -209,13 +289,14 @@ def presentar(paso_a_paso=False):
                 sys.stdin = entrada_original
         if mostrar(os.path.basename(ruta_programa), funciones, fuente(ruta_programa),
                    entrada_programa, esperado_programa, salida_programa, "LLVM / JIT",
-                   codigo_programa == 0 and salida_programa == esperado_programa):
+                   codigo_programa == 0 and salida_programa == esperado_programa,
+                   "PROGRAMAS FINANCIEROS INTERACTIVOS", programa_valido=True):
             aprobadas += 1
         else:
             fallidas += 1
     pausa(paso_a_paso)
 
-    print("\n=== ENTRADAS INVÁLIDAS DURANTE JIT ===")
+    mostrar_grupo("ENTRADAS INVÁLIDAS DURANTE JIT")
     entrada = "Ana\nabc\nxyz\nquizas\n"
     with tempfile.TemporaryDirectory() as carpeta:
         ir = os.path.join(carpeta, "programa.ll")
@@ -231,11 +312,16 @@ def presentar(paso_a_paso=False):
                 "Valor 'quizas': se esperaba booleano" in obtenido and
                 "RESULTADO TRIBUTARIO" not in proceso.stdout)
     if mostrar("Entradas inválidas", "validación de datos y ausencia de resultados provisionales",
-               codigo, entrada, esperado, obtenido, "JIT / ENTRADA", aprobado):
+               codigo, entrada, esperado, obtenido, "JIT / ENTRADA", aprobado,
+               "ENTRADAS INVÁLIDAS DURANTE JIT", rechazado="ejecución"):
         aprobadas += 1
     else:
         fallidas += 1
-    print(f"\nResumen de casos mostrados: {aprobadas} aprobados, {fallidas} fallidos.")
+    print("\n" + "=" * 44)
+    print("RESUMEN DE CASOS DETALLADOS")
+    print("=" * 44)
+    print(f"Casos aprobados: {aprobadas}")
+    print(f"Casos fallidos:  {fallidas}")
     print("Cobertura mostrada: léxico, sintaxis, SEM-01 a SEM-15, L1-L6, 28 derivaciones, LLVM, JIT y entrada.")
     print("Incluye el menú financiero, el ahorro mensual, el sistema tributario y sus resultados reales.")
     print("Las pruebas automáticas verifican además operadores, tipos, ámbitos, ciclos y casos límite.")

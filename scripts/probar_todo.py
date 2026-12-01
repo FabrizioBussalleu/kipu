@@ -20,7 +20,19 @@ def main():
     resultado = unittest.TextTestRunner(verbosity=1).run(pruebas)
     fallidas = len(resultado.failures) + len(resultado.errors)
     aprobadas = resultado.testsRun - fallidas - len(resultado.skipped)
-    print(f"Resumen: {resultado.testsRun} ejecutadas, {aprobadas} aprobadas, {fallidas} fallidas.")
+    print("\n" + "=" * 44)
+    print("         RESUMEN DE VALIDACIÓN KIPU")
+    print("=" * 44 + "\n")
+    print(f"Pruebas ejecutadas: {resultado.testsRun:>5}")
+    print(f"Pruebas aprobadas:  {aprobadas:>5}")
+    print(f"Pruebas fallidas:   {fallidas:>5}")
+    print("Vista detallada:    APROBADA" if casos_aprobados else "Vista detallada:    FALLIDA")
+    print()
+    if resultado.wasSuccessful() and casos_aprobados:
+        print("RESULTADO GENERAL: TODAS LAS PRUEBAS APROBADAS")
+    else:
+        print("RESULTADO GENERAL: HAY PRUEBAS FALLIDAS")
+    print("\n" + "=" * 44)
     if resultado.wasSuccessful() and casos_aprobados:
         return 0
     return 1
