@@ -34,7 +34,10 @@ class LLVMBuilder:
         self._declarar_runtime()
 
     def declarar_regla(self, simbolo):
-        retorno = tipo_llvm(simbolo.tipo) if simbolo.tipo is not None else VOID
+        if simbolo.tipo is None:
+            retorno = VOID
+        else:
+            retorno = tipo_llvm(simbolo.tipo)
         parametros = [tipo_llvm(tipo) for tipo in simbolo.parametros]
         self.funciones[id(simbolo)] = ir.Function(
             self.modulo, ir.FunctionType(retorno, parametros), name=simbolo.nombre)
@@ -49,10 +52,10 @@ class LLVMBuilder:
     def iniciar_regla(self, simbolo, parametros):
         funcion = self.funciones[id(simbolo)]
         self._iniciar_funcion(funcion)
-        for argumento, parametro in zip(funcion.args, parametros):
-            argumento.name = parametro.ID().getText()
-            self.declarar_variable(parametro.simbolo)
-            self.guardar(parametro.simbolo, argumento)
+        for argumento, (nombre, simbolo_parametro) in zip(funcion.args, parametros):
+            argumento.name = nombre
+            self.declarar_variable(simbolo_parametro)
+            self.guardar(simbolo_parametro, argumento)
 
     def _iniciar_funcion(self, funcion):
         self.funcion_actual = funcion
@@ -103,16 +106,9 @@ class LLVMBuilder:
         return self.builder.load(self.variables[id(simbolo)], name=nombre)
 
     def valor_inicial(self, tipo):
-        return self._cadena("") if tipo.nombre == "texto" else ir.Constant(tipo_llvm(tipo), 0)
-
-    def convertir(self, valor, origen, destino):
-        return self._convertir(valor, origen, destino)
-
-    def aritmetica(self, op, izquierda, tipo_izquierda, derecha, tipo_derecha, nodo):
-        return self._aritmetica(op, izquierda, tipo_izquierda, derecha, tipo_derecha, nodo)
-
-    def comparar(self, op, izquierda, tipo_izquierda, derecha, tipo_derecha):
-        return self._comparacion(op, izquierda, tipo_izquierda, derecha, tipo_derecha)
+        if tipo.nombre == "texto":
+            return self._cadena("")
+        return ir.Constant(tipo_llvm(tipo), 0)
 
     def condicion_para(self, simbolo, nombre, hasta, paso):
         actual = self.cargar(simbolo, nombre)
@@ -206,26 +202,28 @@ class LLVMBuilder:
     def llamar(self, simbolo, valores):
         return self.builder.call(self.funciones[id(simbolo)], valores)
 
+    def declarar_funcion_runtime(self, nombre, retorno, argumentos):
+        tipo_funcion = ir.FunctionType(retorno, argumentos)
+        return ir.Function(self.modulo, tipo_funcion, name=nombre)
+
     def _declarar_runtime(self) -> None:
-        m = self.modulo
-        f = lambda nombre, ret, args: ir.Function(m, ir.FunctionType(ret, args), name=nombre)  # noqa: E731
         self.rt = {
-            "entero": f("kipu_imprimir_entero", VOID, [I64]),
-            "decimal": f("kipu_imprimir_decimal", VOID, [F64]),
-            "monto": f("kipu_imprimir_monto", VOID, [I64, I32]),
-            "porcentaje": f("kipu_imprimir_porcentaje", VOID, [I64]),
-            "booleano": f("kipu_imprimir_booleano", VOID, [I32]),
-            "texto": f("kipu_imprimir_texto", VOID, [I8P]),
-            "separador": f("kipu_imprimir_separador", VOID, []),
-            "fin_linea": f("kipu_imprimir_fin_linea", VOID, []),
-            "texto_igual": f("kipu_texto_igual", I32, [I8P, I8P]),
-            "texto_concatenar": f("kipu_texto_concatenar", I8P, [I8P, I8P]),
-            "leer_entero": f("kipu_leer_entero", I64, []),
-            "leer_decimal": f("kipu_leer_decimal", F64, []),
-            "leer_monto": f("kipu_leer_monto", I64, []),
-            "leer_porcentaje": f("kipu_leer_porcentaje", I64, []),
-            "leer_booleano": f("kipu_leer_booleano", I32, []),
-            "leer_texto": f("kipu_leer_texto", I8P, []),
+            "entero": self.declarar_funcion_runtime("kipu_imprimir_entero", VOID, [I64]),
+            "decimal": self.declarar_funcion_runtime("kipu_imprimir_decimal", VOID, [F64]),
+            "monto": self.declarar_funcion_runtime("kipu_imprimir_monto", VOID, [I64, I32]),
+            "porcentaje": self.declarar_funcion_runtime("kipu_imprimir_porcentaje", VOID, [I64]),
+            "booleano": self.declarar_funcion_runtime("kipu_imprimir_booleano", VOID, [I32]),
+            "texto": self.declarar_funcion_runtime("kipu_imprimir_texto", VOID, [I8P]),
+            "separador": self.declarar_funcion_runtime("kipu_imprimir_separador", VOID, []),
+            "fin_linea": self.declarar_funcion_runtime("kipu_imprimir_fin_linea", VOID, []),
+            "texto_igual": self.declarar_funcion_runtime("kipu_texto_igual", I32, [I8P, I8P]),
+            "texto_concatenar": self.declarar_funcion_runtime("kipu_texto_concatenar", I8P, [I8P, I8P]),
+            "leer_entero": self.declarar_funcion_runtime("kipu_leer_entero", I64, []),
+            "leer_decimal": self.declarar_funcion_runtime("kipu_leer_decimal", F64, []),
+            "leer_monto": self.declarar_funcion_runtime("kipu_leer_monto", I64, []),
+            "leer_porcentaje": self.declarar_funcion_runtime("kipu_leer_porcentaje", I64, []),
+            "leer_booleano": self.declarar_funcion_runtime("kipu_leer_booleano", I32, []),
+            "leer_texto": self.declarar_funcion_runtime("kipu_leer_texto", I8P, []),
         }
         self.div_redondeo = self._crear_div_redondeo()
 
@@ -270,7 +268,9 @@ class LLVMBuilder:
         return self.builder.bitcast(self.cadenas[texto], I8P)
 
     def _a_double(self, valor, tipo: Tipo):
-        return valor if tipo == DECIMAL else self.builder.sitofp(valor, F64)
+        if tipo == DECIMAL:
+            return valor
+        return self.builder.sitofp(valor, F64)
 
     def _redondear(self, valor_f64):
         """Redondeo half-up (alejándose de cero) a i64 sin depender de libm:
@@ -280,22 +280,24 @@ class LLVMBuilder:
         medio = b.select(negativo, ir.Constant(F64, -0.5), ir.Constant(F64, 0.5), name="medio")
         return b.fptosi(b.fadd(valor_f64, medio, name="ajustado"), I64, name="redondeado")
 
-    def _convertir(self, valor, origen: Tipo, destino: Tipo):
+    def convertir(self, valor, origen: Tipo, destino: Tipo):
         if origen == ENTERO and destino == DECIMAL:
             return self.builder.sitofp(valor, F64)
         return valor
 
-    def _comparacion(self, op, a, tipo_izquierda, b, tipo_derecha):
+    def comparar(self, op, a, tipo_izquierda, b, tipo_derecha):
         if tipo_izquierda.es_numerico and tipo_derecha.es_numerico and DECIMAL in (tipo_izquierda, tipo_derecha):
             return self.builder.fcmp_ordered(op, self._a_double(a, tipo_izquierda), self._a_double(b, tipo_derecha), name="cmp")
         if tipo_izquierda.nombre == "texto":
             igual = self.builder.icmp_signed("!=", self.builder.call(self.rt["texto_igual"], [a, b]), ir.Constant(I32, 0))
-            return igual if op == "==" else self.builder.not_(igual)
+            if op == "==":
+                return igual
+            return self.builder.not_(igual)
         if tipo_izquierda.nombre == "booleano":
             return self.builder.icmp_unsigned(op, a, b, name="cmp")
         return self.builder.icmp_signed(op, a, b, name="cmp")
 
-    def _aritmetica(self, op, a, tipo_izquierda, b, tipo_derecha, nodo):
+    def aritmetica(self, op, a, tipo_izquierda, b, tipo_derecha, nodo):
         """Devuelve (valor, tipo_resultado) siguiendo las reglas del sistema de tipos."""
         builder_actual = self.builder
         if tipo_izquierda.es_numerico and tipo_derecha.es_numerico:
@@ -303,13 +305,29 @@ class LLVMBuilder:
                 return builder_actual.srem(a, b, name="mod"), ENTERO
             if op == "/" or DECIMAL in (tipo_izquierda, tipo_derecha):
                 x, y = self._a_double(a, tipo_izquierda), self._a_double(b, tipo_derecha)
-                f = {"+": builder_actual.fadd, "-": builder_actual.fsub, "*": builder_actual.fmul, "/": builder_actual.fdiv}[op]
-                return f(x, y, name="r"), DECIMAL
-            f = {"+": builder_actual.add, "-": builder_actual.sub, "*": builder_actual.mul}[op]
-            return f(a, b, name="r"), ENTERO
+                if op == "+":
+                    resultado = builder_actual.fadd(x, y, name="r")
+                elif op == "-":
+                    resultado = builder_actual.fsub(x, y, name="r")
+                elif op == "*":
+                    resultado = builder_actual.fmul(x, y, name="r")
+                else:
+                    resultado = builder_actual.fdiv(x, y, name="r")
+                return resultado, DECIMAL
+            if op == "+":
+                resultado = builder_actual.add(a, b, name="r")
+            elif op == "-":
+                resultado = builder_actual.sub(a, b, name="r")
+            else:
+                resultado = builder_actual.mul(a, b, name="r")
+            return resultado, ENTERO
         escalados = ("monto", "porcentaje")
         if op in ("+", "-") and tipo_izquierda.nombre in escalados and tipo_izquierda == tipo_derecha:
-            return (builder_actual.add if op == "+" else builder_actual.sub)(a, b, name="r"), tipo_izquierda
+            if op == "+":
+                resultado = builder_actual.add(a, b, name="r")
+            else:
+                resultado = builder_actual.sub(a, b, name="r")
+            return resultado, tipo_izquierda
         if op == "*":
             # normalizar: el operando escalado (monto/porcentaje) a la izquierda
             if tipo_derecha.nombre == "monto" or (tipo_derecha.nombre == "porcentaje" and tipo_izquierda.nombre != "monto"):
@@ -328,6 +346,6 @@ class LLVMBuilder:
                 return self._redondear(builder_actual.fdiv(builder_actual.sitofp(a, F64), b)), tipo_izquierda
             if tipo_derecha == tipo_izquierda:
                 return builder_actual.fdiv(builder_actual.sitofp(a, F64), builder_actual.sitofp(b, F64), name="r"), DECIMAL
-        raise ErrorGeneracion(nodo, f"La operación '{op}' entre {tipo_izquierda} y {tipo_derecha} se genera en el Hito 3.")
+        raise ErrorGeneracion(nodo, f"No se puede generar la operación '{op}' entre {tipo_izquierda} y {tipo_derecha}.")
 
 

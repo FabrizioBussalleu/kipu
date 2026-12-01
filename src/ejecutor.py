@@ -32,13 +32,19 @@ def _inicializar() -> None:
 
 # --- formato de valores (idéntico al de runtime/kipu_runtime.c) ----------------------
 def formato_monto(centimos: int, moneda: int) -> str:
-    signo = "-" if centimos < 0 else ""
+    if centimos < 0:
+        signo = "-"
+    else:
+        signo = ""
     c = abs(centimos)
     return f"{signo}{c // 100}.{c % 100:02d} {MONEDAS[moneda]}"
 
 
 def formato_porcentaje(valor: int) -> str:
-    signo = "-" if valor < 0 else ""
+    if valor < 0:
+        signo = "-"
+    else:
+        signo = ""
     v = abs(valor)                       # fracción x 10^4: 1800 -> 18%, 1250 -> 12.5%
     entero, resto = divmod(v, 100)
     if resto == 0:
@@ -48,7 +54,9 @@ def formato_porcentaje(valor: int) -> str:
 
 def formato_decimal(x: float) -> str:
     s = f"{x:.6f}".rstrip("0")
-    return s + "0" if s.endswith(".") else s
+    if s.endswith("."):
+        return s + "0"
+    return s
 
 
 class Runtime:
@@ -59,34 +67,81 @@ class Runtime:
         self.eco = eco
         self._cadenas = []
         self.error_entrada = None
-        V = None
-        fns = {
-            "kipu_imprimir_entero": (ctypes.CFUNCTYPE(V, ctypes.c_int64), lambda v: self._w(str(v))),
-            "kipu_imprimir_decimal": (ctypes.CFUNCTYPE(V, ctypes.c_double), lambda v: self._w(formato_decimal(v))),
-            "kipu_imprimir_monto": (ctypes.CFUNCTYPE(V, ctypes.c_int64, ctypes.c_int32),
-                                    lambda c, m: self._w(formato_monto(c, m))),
-            "kipu_imprimir_porcentaje": (ctypes.CFUNCTYPE(V, ctypes.c_int64), lambda v: self._w(formato_porcentaje(v))),
-            "kipu_imprimir_booleano": (ctypes.CFUNCTYPE(V, ctypes.c_int32),
-                                       lambda v: self._w("verdadero" if v else "falso")),
-            "kipu_imprimir_texto": (ctypes.CFUNCTYPE(V, ctypes.c_char_p), lambda s: self._w(s.decode("utf-8"))),
-            "kipu_imprimir_separador": (ctypes.CFUNCTYPE(V), lambda: self._w(" ")),
-            "kipu_imprimir_fin_linea": (ctypes.CFUNCTYPE(V), lambda: self._w("\n")),
-            "kipu_texto_igual": (ctypes.CFUNCTYPE(ctypes.c_int32, ctypes.c_char_p, ctypes.c_char_p),
-                                 lambda a, b: int(a == b)),
-            "kipu_texto_concatenar": (ctypes.CFUNCTYPE(ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p),
-                                       lambda a, b: self._guardar_cadena(a + b)),
-            "kipu_leer_entero": (ctypes.CFUNCTYPE(ctypes.c_int64), lambda: self._leer(self._entero, 0)),
-            "kipu_leer_decimal": (ctypes.CFUNCTYPE(ctypes.c_double), lambda: self._leer(self._decimal, 0.0)),
-            "kipu_leer_monto": (ctypes.CFUNCTYPE(ctypes.c_int64), lambda: self._leer(lambda s: self._escalar(s, 100), 0)),
-            "kipu_leer_porcentaje": (ctypes.CFUNCTYPE(ctypes.c_int64), lambda: self._leer(self._porcentaje, 0)),
-            "kipu_leer_booleano": (ctypes.CFUNCTYPE(ctypes.c_int32), lambda: self._leer(self._booleano, 0)),
-            "kipu_leer_texto": (ctypes.CFUNCTYPE(ctypes.c_void_p), lambda: self._guardar_cadena(self._leer(str, "").encode("utf-8"))),
+        funciones_runtime = {
+            "kipu_imprimir_entero": (ctypes.CFUNCTYPE(None, ctypes.c_int64), self.imprimir_entero),
+            "kipu_imprimir_decimal": (ctypes.CFUNCTYPE(None, ctypes.c_double), self.imprimir_decimal),
+            "kipu_imprimir_monto": (ctypes.CFUNCTYPE(None, ctypes.c_int64, ctypes.c_int32), self.imprimir_monto),
+            "kipu_imprimir_porcentaje": (ctypes.CFUNCTYPE(None, ctypes.c_int64), self.imprimir_porcentaje),
+            "kipu_imprimir_booleano": (ctypes.CFUNCTYPE(None, ctypes.c_int32), self.imprimir_booleano),
+            "kipu_imprimir_texto": (ctypes.CFUNCTYPE(None, ctypes.c_char_p), self.imprimir_texto),
+            "kipu_imprimir_separador": (ctypes.CFUNCTYPE(None), self.imprimir_separador),
+            "kipu_imprimir_fin_linea": (ctypes.CFUNCTYPE(None), self.imprimir_fin_linea),
+            "kipu_texto_igual": (ctypes.CFUNCTYPE(ctypes.c_int32, ctypes.c_char_p, ctypes.c_char_p), self.textos_iguales),
+            "kipu_texto_concatenar": (ctypes.CFUNCTYPE(ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p), self.concatenar_textos),
+            "kipu_leer_entero": (ctypes.CFUNCTYPE(ctypes.c_int64), self.leer_entero),
+            "kipu_leer_decimal": (ctypes.CFUNCTYPE(ctypes.c_double), self.leer_decimal),
+            "kipu_leer_monto": (ctypes.CFUNCTYPE(ctypes.c_int64), self.leer_monto),
+            "kipu_leer_porcentaje": (ctypes.CFUNCTYPE(ctypes.c_int64), self.leer_porcentaje),
+            "kipu_leer_booleano": (ctypes.CFUNCTYPE(ctypes.c_int32), self.leer_booleano),
+            "kipu_leer_texto": (ctypes.CFUNCTYPE(ctypes.c_void_p), self.leer_texto),
         }
         self._refs = []                   # mantiene vivos los callbacks
-        for nombre, (proto, fn) in fns.items():
-            cb = proto(fn)
-            self._refs.append(cb)
-            llvm.add_symbol(nombre, ctypes.cast(cb, ctypes.c_void_p).value)
+        for nombre, (prototipo, funcion) in funciones_runtime.items():
+            callback = prototipo(funcion)
+            self._refs.append(callback)
+            llvm.add_symbol(nombre, ctypes.cast(callback, ctypes.c_void_p).value)
+
+    def imprimir_entero(self, valor):
+        self._w(str(valor))
+
+    def imprimir_decimal(self, valor):
+        self._w(formato_decimal(valor))
+
+    def imprimir_monto(self, centimos, moneda):
+        self._w(formato_monto(centimos, moneda))
+
+    def imprimir_porcentaje(self, valor):
+        self._w(formato_porcentaje(valor))
+
+    def imprimir_booleano(self, valor):
+        if valor:
+            self._w("verdadero")
+        else:
+            self._w("falso")
+
+    def imprimir_texto(self, texto):
+        self._w(texto.decode("utf-8"))
+
+    def imprimir_separador(self):
+        self._w(" ")
+
+    def imprimir_fin_linea(self):
+        self._w("\n")
+
+    def textos_iguales(self, izquierda, derecha):
+        return int(izquierda == derecha)
+
+    def concatenar_textos(self, izquierda, derecha):
+        return self._guardar_cadena(izquierda + derecha)
+
+    def leer_entero(self):
+        return self._leer(self._entero, 0)
+
+    def leer_decimal(self):
+        return self._leer(self._decimal, 0.0)
+
+    def leer_monto(self):
+        return self._leer(self._monto, 0)
+
+    def leer_porcentaje(self):
+        return self._leer(self._porcentaje, 0)
+
+    def leer_booleano(self):
+        return self._leer(self._booleano, 0)
+
+    def leer_texto(self):
+        texto = self._leer(str, "")
+        return self._guardar_cadena(texto.encode("utf-8"))
 
     def _w(self, texto: str) -> None:
         self.salida.append(texto)
@@ -111,6 +166,9 @@ class Runtime:
         if not -(2**63) <= valor < 2**63:
             raise ValueError("Entero fuera del rango de i64.")
         return valor
+
+    def _monto(self, texto: str) -> int:
+        return self._escalar(texto, 100)
 
     @staticmethod
     def _decimal(texto: str) -> float:

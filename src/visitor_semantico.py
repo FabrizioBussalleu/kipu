@@ -24,6 +24,10 @@ DESCRIPCION_ERRORES = {
 }
 
 
+def ubicacion_error(error):
+    return error.linea, error.columna
+
+
 class VisitorSemantico(KipuVisitor):
     def __init__(self):
         self.tabla = TablaSimbolos()
@@ -49,7 +53,11 @@ class VisitorSemantico(KipuVisitor):
 
     @staticmethod
     def compatible(destino, origen):
-        return destino is None or origen is None or destino == origen or destino == DECIMAL and origen == ENTERO
+        if destino is None or origen is None:
+            return True
+        if destino == origen:
+            return True
+        return destino == DECIMAL and origen == ENTERO
 
     def _asignable(self, destino, origen, ctx, descripcion, codigo="SEM-04"):
         if self.compatible(destino, origen):
@@ -92,7 +100,7 @@ class VisitorSemantico(KipuVisitor):
                 self._registrar_regla(regla)
             lista = lista.listaSentencias()
         self._sentencias(ctx.listaSentencias())
-        self.errores.sort(key=lambda e: (e.linea, e.columna))
+        self.errores.sort(key=ubicacion_error)
 
     def visitSentencia(self, ctx):
         return self.visit(ctx.getChild(0))
@@ -103,14 +111,20 @@ class VisitorSemantico(KipuVisitor):
         self.tabla.cerrar()
 
     def visitTipo(self, ctx):
-        return monto(ctx.MONEDA().getText()) if ctx.MONTO() else Tipo(ctx.getText())
+        if ctx.MONTO():
+            return monto(ctx.MONEDA().getText())
+        return Tipo(ctx.getText())
 
     def visitDeclaracion(self, ctx):
         tipo = self.visit(ctx.tipo())
-        valor = ctx.expresion() if ctx.CONST() else ctx.inicializacion().expresion()
+        if ctx.CONST():
+            valor = ctx.expresion()
+            categoria = "constante"
+        else:
+            valor = ctx.inicializacion().expresion()
+            categoria = "variable"
         if valor is not None:
             self._asignable(tipo, self.visit(valor), valor, f"'{ctx.ID().getText()}'")
-        categoria = "constante" if ctx.CONST() else "variable"
         ctx.simbolo = self._declarar(self._simbolo(ctx.ID().getText(), categoria, tipo, ctx.ID()), ctx.ID())
 
     def visitAsignacion(self, ctx):
@@ -141,7 +155,11 @@ class VisitorSemantico(KipuVisitor):
         actual = ctx
         primera = True
         while True:
-            self._condicion(actual.expresion(), "si" if primera else "sino si")
+            if primera:
+                nombre_condicion = "si"
+            else:
+                nombre_condicion = "sino si"
+            self._condicion(actual.expresion(), nombre_condicion)
             self.visit(actual.bloque())
             parte = actual.parteSino()
             if parte.SINO() is None:
@@ -428,7 +446,9 @@ class VisitorSemantico(KipuVisitor):
             return None
         if op in ("+", "-"):
             if a.es_numerico and b.es_numerico:
-                return DECIMAL if DECIMAL in (a, b) else ENTERO
+                if DECIMAL in (a, b):
+                    return DECIMAL
+                return ENTERO
             if a.es_monto and b.es_monto:
                 if a.moneda == b.moneda:
                     return a
@@ -440,7 +460,9 @@ class VisitorSemantico(KipuVisitor):
                 return TEXTO
         elif op == "*":
             if a.es_numerico and b.es_numerico:
-                return DECIMAL if DECIMAL in (a, b) else ENTERO
+                if DECIMAL in (a, b):
+                    return DECIMAL
+                return ENTERO
             if a.es_monto and (b.es_numerico or b == PORCENTAJE):
                 return a
             if b.es_monto and (a.es_numerico or a == PORCENTAJE):

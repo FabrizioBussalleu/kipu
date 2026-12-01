@@ -33,15 +33,12 @@ class LLVMVisitor(KipuVisitor):
                 cola = cola.parametrosCola()
         return resultado
 
-    def _crear_funcion(self, regla):
-        self.llvm.declarar_regla(regla.simbolo)
-
     def visitPrograma(self, ctx):
         lista = ctx.listaSentencias()
         while lista.sentencia() is not None:
             regla = lista.sentencia().regla()
             if regla is not None:
-                self._crear_funcion(regla)
+                self.llvm.declarar_regla(regla.simbolo)
             lista = lista.listaSentencias()
 
         self.llvm.iniciar_programa()
@@ -70,7 +67,10 @@ class LLVMVisitor(KipuVisitor):
     def visitDeclaracion(self, ctx):
         simbolo = ctx.simbolo
         self.llvm.declarar_variable(simbolo)
-        expresion = ctx.expresion() if ctx.CONST() else ctx.inicializacion().expresion()
+        if ctx.CONST():
+            expresion = ctx.expresion()
+        else:
+            expresion = ctx.inicializacion().expresion()
         if expresion is not None:
             valor = self.llvm.convertir(self.visit(expresion), expresion.tipo_kipu, simbolo.tipo)
         else:
@@ -137,7 +137,10 @@ class LLVMVisitor(KipuVisitor):
         self.llvm.guardar(ctx.simbolo, self.visit(ctx.expresion(0)))
         hasta = self.visit(ctx.expresion(1))
         paso_ctx = ctx.pasoOpcional().expresion()
-        paso = self.visit(paso_ctx) if paso_ctx else self.llvm.literal(1, "entero")
+        if paso_ctx is None:
+            paso = self.llvm.literal(1, "entero")
+        else:
+            paso = self.visit(paso_ctx)
         condicion = self.llvm.crear_bloque("para.cond")
         cuerpo = self.llvm.crear_bloque("para.cuerpo")
         fin = self.llvm.crear_bloque("para.fin")
@@ -155,13 +158,19 @@ class LLVMVisitor(KipuVisitor):
     def visitRegla(self, ctx):
         if not self.llvm.tiene_regla(ctx.simbolo):
             raise ErrorGeneracion(ctx, "Las reglas locales todavía no se generan en LLVM; declare la regla en el ámbito global.")
-        self.llvm.iniciar_regla(ctx.simbolo, self._parametros(ctx.parametros()))
+        parametros = []
+        for parametro in self._parametros(ctx.parametros()):
+            parametros.append((parametro.ID().getText(), parametro.simbolo))
+        self.llvm.iniciar_regla(ctx.simbolo, parametros)
         self.visit(ctx.bloque())
         self.llvm.terminar_regla(ctx.simbolo, ctx)
 
     def visitRetorno(self, ctx):
         expresion = ctx.valorRetorno().expresion()
-        self.llvm.retornar(self.visit(expresion) if expresion is not None else None)
+        if expresion is None:
+            self.llvm.retornar()
+        else:
+            self.llvm.retornar(self.visit(expresion))
 
     def visitLlamadaSentencia(self, ctx):
         return self.visit(ctx.llamada())
