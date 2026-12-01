@@ -42,8 +42,8 @@ def mostrar_menu():
     print("2. Demostrar error léxico")
     print("3. Demostrar error sintáctico")
     print("4. Demostrar error semántico")
-    print("5. Probar entradas incorrectas durante la ejecución")
-    print("6. Ejecutar todas las pruebas automatizadas")
+    print("5. Demostrar pruebas completas paso a paso")
+    print("6. Ejecutar todas las pruebas sin pausas")
     print("7. Compilar y ejecutar un archivo Kipu personalizado")
     print("8. Salir")
 
@@ -82,12 +82,8 @@ def main():
             mostrar_fuente(SEMANTICO)
             compilar(SEMANTICO)
         elif opcion == "5":
-            print("\nEscriba un nombre, luego un texto no numérico para la cantidad")
-            print("y complete también la tasa y el estado. Ejemplo: Ana, abc, 0.5, verdadero.")
-            print("El JIT informa el error de entrada al terminar; puede mostrar una salida provisional.")
-            codigo = compilar(INTEGRAL, "ejecutar")
-            if codigo == 0:
-                print("La entrada fue válida. Repita esta opción para probar otra entrada.")
+            sys.stdout.flush()
+            subprocess.run([sys.executable, PRUEBAS, "--paso"], cwd=RAIZ, check=False)
         elif opcion == "6":
             sys.stdout.flush()
             subprocess.run([sys.executable, PRUEBAS], cwd=RAIZ, check=False)

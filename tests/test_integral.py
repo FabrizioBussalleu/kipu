@@ -1,8 +1,11 @@
 # Comprueba un programa tributario completo y diagnósticos de todas las fases.
 import io
 import os
+import subprocess
 import sys
+import tempfile
 import unittest
+from antlr4 import InputStream
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(RAIZ, "src"))
@@ -14,6 +17,7 @@ from derivaciones import analizar, derivacion_izquierda
 from ejecutor import ejecutar, verificar_ir
 from gramatica_bnf import producciones
 from kipu import compilar
+from generated.KipuLexer import KipuLexer
 from verificar_gramatica import verificar
 
 
@@ -31,6 +35,44 @@ def diagnosticos_esperados(ruta):
 
 
 class PruebasIntegrales(unittest.TestCase):
+    def test_categorias_de_tokens(self):
+        # Una muestra de cada palabra, operador, delimitador y literal del lexer.
+        fuente = ("var const entero decimal porcentaje booleano texto monto PEN USD EUR "
+                  "si sino mientras para desde hasta paso regla retornar mostrar leer "
+                  "convertir y o no verdadero falso mod "
+                  "+= -= == != <= >= < > = + - * / ( ) { } ; , : "
+                  "18% 2.5 7 \"hola\" nombre // comentario\n")
+        lexer = KipuLexer(InputStream(fuente))
+        nombres = {KipuLexer.symbolicNames[token.type] for token in lexer.getAllTokens()}
+        esperados = {
+            "VAR", "CONST", "ENTERO", "DECIMAL", "PORCENTAJE", "BOOLEANO",
+            "TEXTO", "MONTO", "MONEDA", "SI", "SINO", "MIENTRAS", "PARA",
+            "DESDE", "HASTA", "PASO", "REGLA", "RETORNAR", "MOSTRAR", "LEER",
+            "CONVERTIR", "Y", "O", "NO", "VERDADERO", "FALSO", "MOD",
+            "MAS_ASIG", "MENOS_ASIG", "IGUAL", "DIFERENTE", "MENOR_IGUAL",
+            "MAYOR_IGUAL", "MENOR", "MAYOR", "ASIG", "SUMA", "RESTA", "MULT",
+            "DIV", "PAR_IZQ", "PAR_DER", "LLAVE_IZQ", "LLAVE_DER", "PUNTO_COMA",
+            "COMA", "DOS_PUNTOS", "LIT_PORCENTAJE", "NUM_DECIMAL", "NUM_ENTERO",
+            "CADENA", "ID",
+        }
+        self.assertEqual(nombres, esperados)
+
+    def test_varias_entradas_invalidas_sin_resultados_provisionales(self):
+        # El proceso completo debe informar cada valor inválido y salir con error.
+        ruta = os.path.join(RAIZ, "tests", "integral_tributario.kp")
+        compilador = os.path.join(RAIZ, "src", "kipu.py")
+        with tempfile.TemporaryDirectory() as carpeta:
+            ir = os.path.join(carpeta, "programa.ll")
+            proceso = subprocess.run(
+                [sys.executable, compilador, ruta, "--llvm", ir, "--ejecutar"],
+                input="Ana\nabc\nxyz\nquizas\n", text=True, capture_output=True, check=False)
+        self.assertNotEqual(proceso.returncode, 0)
+        self.assertIn("Valor 'abc': se esperaba entero", proceso.stderr)
+        self.assertIn("Valor 'xyz': se esperaba decimal", proceso.stderr)
+        self.assertIn("Valor 'quizas': se esperaba booleano", proceso.stderr)
+        self.assertNotIn("RESULTADO TRIBUTARIO", proceso.stdout)
+        self.assertNotIn("CONTROL INTERNO", proceso.stdout)
+
     # Compila una sola vez el sistema de facturación y verifica su IR y sus salidas.
     def test_facturacion_completa(self):
         ruta = os.path.join(RAIZ, "tests", "integral_tributario.kp")

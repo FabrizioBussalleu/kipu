@@ -73,7 +73,8 @@ class Runtime:
         self.salida: list[str] = []
         self.eco = eco
         self._cadenas = []
-        self.error_entrada = None
+        self.errores_entrada = []
+        self._mostrado = 0
         # ctypes convierte métodos Python en direcciones invocables desde el IR.
         funciones_runtime = {
             "kipu_imprimir_entero": (ctypes.CFUNCTYPE(None, ctypes.c_int64), self.imprimir_entero),
@@ -145,34 +146,39 @@ class Runtime:
 
     # Lee un valor de entrada y devuelve su representación para el programa JIT.
     def leer_entero(self):
-        return self._leer(self._entero, 0)
+        return self._leer(self._entero, 0, "entero")
 
     # Lee un valor de entrada y devuelve su representación para el programa JIT.
     def leer_decimal(self):
-        return self._leer(self._decimal, 0.0)
+        return self._leer(self._decimal, 0.0, "decimal")
 
     # Lee un valor de entrada y devuelve su representación para el programa JIT.
     def leer_monto(self):
-        return self._leer(self._monto, 0)
+        return self._leer(self._monto, 0, "monto")
 
     # Lee un valor de entrada y devuelve su representación para el programa JIT.
     def leer_porcentaje(self):
-        return self._leer(self._porcentaje, 0)
+        return self._leer(self._porcentaje, 0, "porcentaje")
 
     # Lee un valor de entrada y devuelve su representación para el programa JIT.
     def leer_booleano(self):
-        return self._leer(self._booleano, 0)
+        return self._leer(self._booleano, 0, "booleano")
 
     # Lee un valor de entrada y devuelve su representación para el programa JIT.
     def leer_texto(self):
-        texto = self._leer(str, "")
+        texto = self._leer(str, "", "texto")
         return self._guardar_cadena(texto.encode("utf-8"))
 
-    # Agrega texto a la salida y lo muestra si eco está activo.
+    # Acumula la salida hasta poder mostrarla sin resultados provisionales.
     def _w(self, texto: str) -> None:
         self.salida.append(texto)
+
+    def mostrar_salida(self):
+        # Antes de leer, muestra solo las solicitudes acumuladas hasta ese punto.
         if self.eco:
-            sys.stdout.write(texto)
+            sys.stdout.write("".join(self.salida[self._mostrado:]))
+            sys.stdout.flush()
+            self._mostrado = len(self.salida)
 
     # Conserva el buffer para que su dirección siga válida durante la ejecución JIT.
     def _guardar_cadena(self, datos: bytes) -> int:
@@ -228,11 +234,21 @@ class Runtime:
         return int(valor == "verdadero")
 
     # Lee una línea, convierte su tipo y conserva el error para informar al salir del JIT.
-    def _leer(self, convertir, defecto):
+    def _leer(self, convertir, defecto, tipo_esperado):
+        if self.errores_entrada:
+            # Tras un error se ocultan los cálculos provisionales, pero se sigue pidiendo entrada.
+            if self.eco:
+                print(f"Ingrese un valor de tipo {tipo_esperado}:")
+        else:
+            self.mostrar_salida()
         try:
-            return convertir(input())
+            valor = input()
+            return convertir(valor)
         except (ValueError, OverflowError, InvalidOperation, EOFError) as exc:
-            self.error_entrada = str(exc)
+            if isinstance(exc, EOFError):
+                valor = "<fin de entrada>"
+            self.errores_entrada.append(
+                f"Valor {valor!r}: se esperaba {tipo_esperado}. {exc}")
             return defecto
 
     @property
@@ -267,6 +283,8 @@ def ejecutar(codigo_ir: str, eco: bool = True) -> tuple[int, str]:
         direccion = motor.get_function_address("main")
         main = ctypes.CFUNCTYPE(ctypes.c_int32)(direccion)
         codigo = main()
-    if runtime.error_entrada is not None:
-        raise ValueError(f"Entrada Kipu inválida: {runtime.error_entrada}")
+    if runtime.errores_entrada:
+        detalles = "\n".join(runtime.errores_entrada)
+        raise ValueError(f"Entrada Kipu inválida:\n{detalles}")
+    runtime.mostrar_salida()
     return codigo, runtime.texto
