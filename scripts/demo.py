@@ -54,6 +54,7 @@ def main():
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     except AttributeError:
         pass
+    os.system("cls")
     while True:
         mostrar_menu()
         try:
@@ -62,6 +63,12 @@ def main():
             print("\nFin de la demostración.")
             return 0
 
+        if opcion == "8":
+            print("Fin de la demostración.")
+            return 0
+
+        # Se limpia solo antes de empezar; la salida y las solicitudes de datos permanecen visibles.
+        os.system("cls")
         if opcion == "1":
             print("\nIngrese los datos solicitados por el programa.")
             compilar(INTEGRAL, "ejecutar")
@@ -89,17 +96,23 @@ def main():
                 ruta = input("Ruta del archivo .kp: ").strip().strip('"')
             except EOFError:
                 print("\nNo se recibió una ruta.")
-                continue
-            if not ruta.lower().endswith(".kp") or not os.path.isfile(ruta):
+                ruta = ""
+            if ruta and (not ruta.lower().endswith(".kp") or not os.path.isfile(ruta)):
                 print("Indique la ruta de un archivo .kp existente.")
-                continue
-            print("Ingrese los datos que solicite el programa, si corresponde.")
-            compilar(os.path.abspath(ruta), "ejecutar")
-        elif opcion == "8":
-            print("Fin de la demostración.")
-            return 0
+            elif ruta:
+                print("Ingrese los datos que solicite el programa, si corresponde.")
+                compilar(os.path.abspath(ruta), "ejecutar")
+            else:
+                print("No se indicó un archivo para ejecutar.")
         else:
             print("Opción incorrecta. Elija un número del 1 al 8.")
+
+        try:
+            input("\nPresione ENTER para regresar al menú principal...")
+        except EOFError:
+            print("\nFin de la demostración.")
+            return 0
+        os.system("cls")
 
 
 if __name__ == "__main__":
