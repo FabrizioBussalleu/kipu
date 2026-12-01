@@ -1,3 +1,4 @@
+# Verifica el IR y lo ejecuta con MCJIT; ctypes conecta las funciones Kipu con Python.
 """Ejecución JIT del LLVM IR generado para Kipu, usando llvmlite (MCJIT).
 
 Provee el runtime de salida (kipu_imprimir_*) como funciones de Python expuestas por ctypes,
@@ -17,6 +18,7 @@ MONEDAS = ["PEN", "USD", "EUR"]
 _inicializado = False
 
 
+# Inicializa una sola vez el destino LLVM de la máquina local.
 def _inicializar() -> None:
     global _inicializado
     if _inicializado:
@@ -31,6 +33,7 @@ def _inicializar() -> None:
 
 
 # --- formato de valores (idéntico al de runtime/kipu_runtime.c) ----------------------
+# Recibe un valor y devuelve el texto con el formato visible de Kipu.
 def formato_monto(centimos: int, moneda: int) -> str:
     if centimos < 0:
         signo = "-"
@@ -40,6 +43,7 @@ def formato_monto(centimos: int, moneda: int) -> str:
     return f"{signo}{c // 100}.{c % 100:02d} {MONEDAS[moneda]}"
 
 
+# Recibe un valor y devuelve el texto con el formato visible de Kipu.
 def formato_porcentaje(valor: int) -> str:
     if valor < 0:
         signo = "-"
@@ -52,6 +56,7 @@ def formato_porcentaje(valor: int) -> str:
     return f"{signo}{entero}.{resto:02d}".rstrip("0") + "%"
 
 
+# Recibe un valor y devuelve el texto con el formato visible de Kipu.
 def formato_decimal(x: float) -> str:
     s = f"{x:.6f}".rstrip("0")
     if s.endswith("."):
@@ -59,14 +64,17 @@ def formato_decimal(x: float) -> str:
     return s
 
 
+# Mantiene vivos los callbacks de ctypes y los textos que consume el programa JIT.
 class Runtime:
     """Implementa las funciones kipu_imprimir_* y acumula la salida."""
 
+    # Prepara el estado que usará esta instancia durante su fase.
     def __init__(self, eco: bool = True):
         self.salida: list[str] = []
         self.eco = eco
         self._cadenas = []
         self.error_entrada = None
+        # ctypes convierte métodos Python en direcciones invocables desde el IR.
         funciones_runtime = {
             "kipu_imprimir_entero": (ctypes.CFUNCTYPE(None, ctypes.c_int64), self.imprimir_entero),
             "kipu_imprimir_decimal": (ctypes.CFUNCTYPE(None, ctypes.c_double), self.imprimir_decimal),
@@ -85,75 +93,96 @@ class Runtime:
             "kipu_leer_booleano": (ctypes.CFUNCTYPE(ctypes.c_int32), self.leer_booleano),
             "kipu_leer_texto": (ctypes.CFUNCTYPE(ctypes.c_void_p), self.leer_texto),
         }
+        # Conservar referencias evita que Python libere callbacks que LLVM todavía usa.
         self._refs = []                   # mantiene vivos los callbacks
         for nombre, (prototipo, funcion) in funciones_runtime.items():
             callback = prototipo(funcion)
             self._refs.append(callback)
             llvm.add_symbol(nombre, ctypes.cast(callback, ctypes.c_void_p).value)
 
+    # Recibe un valor y agrega su representación a la salida del programa.
     def imprimir_entero(self, valor):
         self._w(str(valor))
 
+    # Recibe un valor y agrega su representación a la salida del programa.
     def imprimir_decimal(self, valor):
         self._w(formato_decimal(valor))
 
+    # Recibe un valor y agrega su representación a la salida del programa.
     def imprimir_monto(self, centimos, moneda):
         self._w(formato_monto(centimos, moneda))
 
+    # Recibe un valor y agrega su representación a la salida del programa.
     def imprimir_porcentaje(self, valor):
         self._w(formato_porcentaje(valor))
 
+    # Recibe un valor y agrega su representación a la salida del programa.
     def imprimir_booleano(self, valor):
         if valor:
             self._w("verdadero")
         else:
             self._w("falso")
 
+    # Recibe un valor y agrega su representación a la salida del programa.
     def imprimir_texto(self, texto):
         self._w(texto.decode("utf-8"))
 
+    # Recibe un valor y agrega su representación a la salida del programa.
     def imprimir_separador(self):
         self._w(" ")
 
+    # Recibe un valor y agrega su representación a la salida del programa.
     def imprimir_fin_linea(self):
         self._w("\n")
 
+    # Devuelve 1 si los dos textos recibidos son iguales y 0 si difieren.
     def textos_iguales(self, izquierda, derecha):
         return int(izquierda == derecha)
 
+    # Une dos buffers y conserva el resultado para que LLVM pueda usarlo.
     def concatenar_textos(self, izquierda, derecha):
         return self._guardar_cadena(izquierda + derecha)
 
+    # Lee un valor de entrada y devuelve su representación para el programa JIT.
     def leer_entero(self):
         return self._leer(self._entero, 0)
 
+    # Lee un valor de entrada y devuelve su representación para el programa JIT.
     def leer_decimal(self):
         return self._leer(self._decimal, 0.0)
 
+    # Lee un valor de entrada y devuelve su representación para el programa JIT.
     def leer_monto(self):
         return self._leer(self._monto, 0)
 
+    # Lee un valor de entrada y devuelve su representación para el programa JIT.
     def leer_porcentaje(self):
         return self._leer(self._porcentaje, 0)
 
+    # Lee un valor de entrada y devuelve su representación para el programa JIT.
     def leer_booleano(self):
         return self._leer(self._booleano, 0)
 
+    # Lee un valor de entrada y devuelve su representación para el programa JIT.
     def leer_texto(self):
         texto = self._leer(str, "")
         return self._guardar_cadena(texto.encode("utf-8"))
 
+    # Agrega texto a la salida y lo muestra si eco está activo.
     def _w(self, texto: str) -> None:
         self.salida.append(texto)
         if self.eco:
             sys.stdout.write(texto)
 
+    # Conserva el buffer para que su dirección siga válida durante la ejecución JIT.
     def _guardar_cadena(self, datos: bytes) -> int:
+        # El buffer debe vivir hasta que termine main; LLVM conserva su dirección.
         buffer = ctypes.create_string_buffer(datos)
         self._cadenas.append(buffer)
         return ctypes.addressof(buffer)
 
     @staticmethod
+    # Usa Decimal y ROUND_HALF_UP para convertir texto decimal a una unidad entera exacta.
     def _escalar(texto: str, escala: int) -> int:
         valor = int((Decimal(texto) * escala).quantize(Decimal(1), rounding=ROUND_HALF_UP))
         if not -(2**63) <= valor < 2**63:
@@ -161,22 +190,26 @@ class Runtime:
         return valor
 
     @staticmethod
+    # Convierte texto a entero y comprueba el rango de 64 bits.
     def _entero(texto: str) -> int:
         valor = int(texto)
         if not -(2**63) <= valor < 2**63:
             raise ValueError("Entero fuera del rango de i64.")
         return valor
 
+    # Convierte texto monetario a céntimos mediante Decimal.
     def _monto(self, texto: str) -> int:
         return self._escalar(texto, 100)
 
     @staticmethod
+    # Convierte texto a decimal finito para la entrada JIT.
     def _decimal(texto: str) -> float:
         valor = float(texto)
         if not math.isfinite(valor):
             raise ValueError("Se esperaba un decimal finito.")
         return valor
 
+    # Valida el rango porcentual y devuelve su valor escalado.
     def _porcentaje(self, texto: str) -> int:
         limpio = texto.strip()
         if limpio.endswith("%"):
@@ -187,12 +220,14 @@ class Runtime:
         return self._escalar(str(valor), 100)
 
     @staticmethod
+    # Convierte verdadero/falso a 1/0 para LLVM.
     def _booleano(texto: str) -> int:
         valor = texto.strip().lower()
         if valor not in ("verdadero", "falso"):
             raise ValueError("Se esperaba 'verdadero' o 'falso'.")
         return int(valor == "verdadero")
 
+    # Lee una línea, convierte su tipo y conserva el error para informar al salir del JIT.
     def _leer(self, convertir, defecto):
         try:
             return convertir(input())
@@ -201,10 +236,12 @@ class Runtime:
             return defecto
 
     @property
+    # Devuelve la salida acumulada como una sola cadena.
     def texto(self) -> str:
         return "".join(self.salida)
 
 
+# Analiza el texto LLVM y verifica su validez antes de ejecutarlo.
 def verificar_ir(codigo_ir: str):
     _inicializar()
     modulo = llvm.parse_assembly(codigo_ir)
@@ -212,6 +249,7 @@ def verificar_ir(codigo_ir: str):
     return modulo
 
 
+# Recibe IR, enlaza callbacks con MCJIT y devuelve código de salida y texto producido.
 def ejecutar(codigo_ir: str, eco: bool = True) -> tuple[int, str]:
     """Compila el IR con MCJIT, ejecuta main() y devuelve (código de salida, salida estándar)."""
     _inicializar()
@@ -222,6 +260,7 @@ def ejecutar(codigo_ir: str, eco: bool = True) -> tuple[int, str]:
         triple += "-elf"          # MCJIT en Windows trabaja con objetos ELF en memoria
     modulo.triple = triple
     destino = llvm.Target.from_triple(triple).create_target_machine()
+    # MCJIT compila el IR en memoria y obtiene la dirección de main sin crear un EXE.
     with llvm.create_mcjit_compiler(modulo, destino) as motor:
         motor.finalize_object()
         motor.run_static_constructors()

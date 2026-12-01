@@ -1,3 +1,5 @@
+// Implementa en C las funciones externas que el IR LLVM usa al crear un ejecutable nativo.
+// El JIT de ejecutor.py usa funciones equivalentes en Python.
 /*
  * Runtime de Kipu para ejecutables nativos.
  * Implementa la entrada y salida que invoca src/visitor_llvm.py.
@@ -17,8 +19,11 @@
 
 static const char *MONEDAS[] = {"PEN", "USD", "EUR"};
 
+// Reciben valores LLVM y escriben su representación visible sin cambiar la escala interna.
+// Escribe un entero de 64 bits en la salida.
 void kipu_imprimir_entero(int64_t v) { printf("%lld", (long long)v); }
 
+// Escribe el decimal quitando ceros finales innecesarios.
 void kipu_imprimir_decimal(double x) {
     char buf[64];
     snprintf(buf, sizeof buf, "%.6f", x);
@@ -28,11 +33,13 @@ void kipu_imprimir_decimal(double x) {
     fputs(buf, stdout);
 }
 
+// Escribe céntimos con dos decimales y la moneda indicada.
 void kipu_imprimir_monto(int64_t centimos, int32_t moneda) {
     int64_t c = centimos < 0 ? -centimos : centimos;
     printf("%s%lld.%02lld %s", centimos < 0 ? "-" : "", (long long)(c / 100), (long long)(c % 100), MONEDAS[moneda]);
 }
 
+// Escribe el valor escalado como porcentaje legible.
 void kipu_imprimir_porcentaje(int64_t v) {
     int64_t a = v < 0 ? -v : v;          /* fracción x 10^4: 1800 -> 18%, 1250 -> 12.5% */
     int64_t entero = a / 100, resto = a % 100;
@@ -45,12 +52,18 @@ void kipu_imprimir_porcentaje(int64_t v) {
     }
 }
 
+// Escribe verdadero o falso según el valor recibido.
 void kipu_imprimir_booleano(int32_t b) { fputs(b ? "verdadero" : "falso", stdout); }
+// Escribe el texto recibido sin cambiar sus bytes.
 void kipu_imprimir_texto(const char *s) { fputs(s, stdout); }
+// Escribe un espacio entre valores mostrados.
 void kipu_imprimir_separador(void) { putchar(' '); }
+// Termina la línea de salida actual.
 void kipu_imprimir_fin_linea(void) { putchar('\n'); }
+// Devuelve 1 cuando ambos textos son iguales.
 int32_t kipu_texto_igual(const char *a, const char *b) { return strcmp(a, b) == 0; }
 
+// Los textos concatenados permanecen vivos hasta el final para evitar punteros inválidos.
 /* Los textos dinámicos permanecen vivos hasta que termina el programa. */
 struct CadenaDinamica {
     char *datos;
@@ -58,7 +71,9 @@ struct CadenaDinamica {
 };
 static struct CadenaDinamica *cadenas = NULL;
 
+// Libera los textos dinámicos al terminar el programa.
 static void liberar_cadenas(void) {
+    // Recorre la lista de buffers y libera cada texto y su nodo.
     while (cadenas != NULL) {
         struct CadenaDinamica *actual = cadenas;
         cadenas = actual->siguiente;
@@ -67,7 +82,9 @@ static void liberar_cadenas(void) {
     }
 }
 
+// Reserva y registra un buffer de texto; devuelve su dirección.
 static char *nueva_cadena(size_t tam) {
+    // Registra una sola limpieza final y reserva espacio para un texto nuevo.
     static int limpieza_registrada = 0;
     if (!limpieza_registrada) {
         if (atexit(liberar_cadenas) != 0) { fputs("Error de memoria Kipu\n", stderr); exit(1); }
@@ -82,7 +99,9 @@ static char *nueva_cadena(size_t tam) {
     return nodo->datos;
 }
 
+// Une dos textos y devuelve un buffer que seguirá vivo hasta el final.
 char *kipu_texto_concatenar(const char *a, const char *b) {
+    // Comprueba el tamaño antes de reservar y copia también el terminador nulo.
     size_t largo_a = strlen(a), largo_b = strlen(b);
     if (largo_a > SIZE_MAX - largo_b - 1) { fputs("Texto Kipu demasiado largo\n", stderr); exit(1); }
     char *resultado = nueva_cadena(largo_a + largo_b + 1);
@@ -91,11 +110,13 @@ char *kipu_texto_concatenar(const char *a, const char *b) {
     return resultado;
 }
 
+// Muestra el detalle de entrada inválida y detiene el programa.
 static void error_entrada(const char *detalle) {
     fprintf(stderr, "Entrada Kipu inválida: %s\n", detalle);
     exit(1);
 }
 
+// Lee una línea completa en el buffer disponible.
 static void kipu_linea(char *texto, size_t capacidad) {
     if (!fgets(texto, (int)capacidad, stdin)) error_entrada("no se recibió una línea");
     size_t largo = strcspn(texto, "\r\n");
@@ -109,13 +130,16 @@ static void kipu_linea(char *texto, size_t capacidad) {
     texto[largo] = '\0';
 }
 
+// Comprueba que no sobren caracteres después de un número.
 static void fin_numero(const char *fin) {
     while (isspace((unsigned char)*fin)) fin++;
     if (*fin != '\0') error_entrada("sobran caracteres después del número");
 }
 
 /* Conversión decimal exacta a centésimos con redondeo half-up. */
+// Convierte texto decimal a entero escalado con redondeo controlado.
 static int64_t leer_centesimos(const char *texto, int porcentaje) {
+    // Lee una cantidad decimal como entero escalado para conservar céntimos exactos.
     const unsigned char *cursor = (const unsigned char *)texto;
     while (isspace(*cursor)) cursor++;
     int negativo = *cursor == '-';
@@ -151,6 +175,7 @@ static int64_t leer_centesimos(const char *texto, int porcentaje) {
     return negativo ? -valor : valor;
 }
 
+// Lee y devuelve un entero válido de 64 bits.
 int64_t kipu_leer_entero(void) {
     char texto[256]; kipu_linea(texto, sizeof texto);
     char *fin;
@@ -160,6 +185,7 @@ int64_t kipu_leer_entero(void) {
     fin_numero(fin);
     return (int64_t)valor;
 }
+// Lee y devuelve un decimal finito.
 double kipu_leer_decimal(void) {
     char texto[256]; kipu_linea(texto, sizeof texto);
     char *fin;
@@ -169,14 +195,17 @@ double kipu_leer_decimal(void) {
     fin_numero(fin);
     return valor;
 }
+// Lee dinero y devuelve céntimos enteros.
 int64_t kipu_leer_monto(void) {
     char texto[256]; kipu_linea(texto, sizeof texto);
     return leer_centesimos(texto, 0);
 }
+// Lee un porcentaje y devuelve su escala entera.
 int64_t kipu_leer_porcentaje(void) {
     char texto[256]; kipu_linea(texto, sizeof texto);
     return leer_centesimos(texto, 1);
 }
+// Lee verdadero o falso y devuelve 1 o 0.
 int32_t kipu_leer_booleano(void) {
     char texto[256]; kipu_linea(texto, sizeof texto);
     if (strcmp(texto, "verdadero") == 0) return 1;
@@ -184,6 +213,7 @@ int32_t kipu_leer_booleano(void) {
     error_entrada("se esperaba verdadero o falso");
     return 0;
 }
+// Lee texto y devuelve un buffer válido hasta finalizar el programa.
 char *kipu_leer_texto(void) {
     char texto[4096]; kipu_linea(texto, sizeof texto);
     size_t tam = strlen(texto) + 1;

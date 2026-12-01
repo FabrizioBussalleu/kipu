@@ -1,3 +1,4 @@
+# Coordina las fases léxica, sintáctica, semántica, LLVM y la interfaz de consola.
 """Driver del compilador Kipu.
 
 Uso:
@@ -30,7 +31,9 @@ FASES = [("LEX", "Análisis léxico"), ("SIN", "Análisis sintáctico"), ("SEM",
          ("GEN", "Generación LLVM IR")]
 
 
+# Reúne los resultados parciales y errores de todas las fases.
 class ResultadoCompilacion:
+    # Prepara el estado que usará esta instancia durante su fase.
     def __init__(self):
         self.tokens = []
         self.arbol = None
@@ -40,13 +43,16 @@ class ResultadoCompilacion:
         self.errores: list[ErrorCompilacion] = []
 
     @property
+    # Indica si la compilación terminó sin errores.
     def ok(self) -> bool:
         return not self.errores
 
+    # Devuelve los códigos de todos los errores encontrados.
     def codigos(self) -> list[str]:
         return [e.codigo for e in self.errores]
 
 
+# Recibe código o una ruta y ejecuta las fases hasta el límite pedido; devuelve resultados y errores.
 def compilar(codigo: str | None = None, ruta: str | None = None, hasta: str = "semantico") -> ResultadoCompilacion:
     """Ejecuta las fases del compilador. `hasta`: 'lexico', 'sintactico', 'semantico' o 'llvm'."""
     res = ResultadoCompilacion()
@@ -102,6 +108,7 @@ def compilar(codigo: str | None = None, ruta: str | None = None, hasta: str = "s
 # ----------------------------------------------------------------------------
 # Presentación de resultados
 # ----------------------------------------------------------------------------
+# Recibe un valor y agrega su representación a la salida del programa.
 def imprimir_tokens(res: ResultadoCompilacion) -> None:
     nombres = KipuLexer.symbolicNames
     print(f"{'#':>4}  {'Lín:Col':<9} {'Token':<16} Lexema")
@@ -110,6 +117,7 @@ def imprimir_tokens(res: ResultadoCompilacion) -> None:
         print(f"{i:>4}  {f'{t.line}:{t.column + 1}':<9} {nombres[t.type]:<16} {t.text}")
 
 
+# Recibe un valor y agrega su representación a la salida del programa.
 def imprimir_arbol(nodo, parser, prefijo: str = "", ultimo: bool = True, raiz: bool = True) -> None:
     conector = "" if raiz else ("└── " if ultimo else "├── ")
     if isinstance(nodo, TerminalNode):
@@ -128,6 +136,7 @@ def imprimir_arbol(nodo, parser, prefijo: str = "", ultimo: bool = True, raiz: b
         imprimir_arbol(hijo, parser, nuevo_prefijo, i == len(hijos) - 1, False)
 
 
+# Recibe un valor y agrega su representación a la salida del programa.
 def imprimir_simbolos(res: ResultadoCompilacion) -> None:
     print(f"{'Ámbito':<26} {'Nombre':<18} {'Categoría':<11} {'Línea':<6} Tipo")
     print("-" * 90)
@@ -139,6 +148,7 @@ def imprimir_simbolos(res: ResultadoCompilacion) -> None:
             print(f"{ambito.nombre:<26} {s.nombre:<18} {s.categoria:<11} {s.linea:<6} {tipo}")
 
 
+# Procesa argumentos, ejecuta la tarea y devuelve un código de salida.
 def main(argv=None) -> int:
     for flujo in (sys.stdout, sys.stderr):
         try:

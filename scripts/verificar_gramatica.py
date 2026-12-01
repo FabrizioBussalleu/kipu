@@ -1,3 +1,4 @@
+# Comprueba que Kipu.g4 respete los lineamientos L1 a L6 del curso.
 """Verifica que grammar/Kipu.g4 cumpla los lineamientos del curso para gramáticas ANTLR4.
 
 Reglas verificadas:
@@ -19,6 +20,7 @@ import sys
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
+# Separa texto de gramática en tokens para revisar su forma.
 def tokenizar_g4(texto: str):
     """Devuelve una lista de (tipo, valor): LIT, SET, COMENT, OTRO."""
     i, n, out = 0, len(texto), []
@@ -52,6 +54,7 @@ def tokenizar_g4(texto: str):
     return out
 
 
+# Extrae las reglas de la gramática y devuelve su estructura.
 def reglas(texto: str):
     """Separa la gramática en reglas: lista de (nombre, es_fragment, [(tipo, valor)])."""
     toks = tokenizar_g4(texto)
@@ -82,6 +85,7 @@ def reglas(texto: str):
     return salida
 
 
+# Revisa la gramática indicada y devuelve los incumplimientos encontrados.
 def verificar(ruta: str) -> list[str]:
     with open(ruta, encoding="utf-8") as f:
         texto = f.read()
@@ -121,6 +125,7 @@ def verificar(ruta: str) -> list[str]:
     return errores
 
 
+# Lee la gramática, muestra incumplimientos y devuelve un código de salida.
 def main() -> int:
     ruta = sys.argv[1] if len(sys.argv) > 1 else os.path.join(RAIZ, "grammar", "Kipu.g4")
     errores = verificar(ruta)

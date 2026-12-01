@@ -1,3 +1,4 @@
+# Reúne los ejemplos de construcciones usados por las pruebas y derivaciones.
 """Construcciones del lenguaje Kipu con 5 ejemplos cada una.
 
 Fuente única: las pruebas sintácticas (test_kipu.py), las derivaciones más a la

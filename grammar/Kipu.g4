@@ -20,10 +20,12 @@ grammar Kipu;
 
 // --- Estructura general -------------------------------------------------------
 programa
+    // El parser exige consumir el archivo completo, no solo un prefijo válido.
     : listaSentencias EOF
     ;
 
 listaSentencias
+    // La alternativa vacía termina la lista recursiva sin usar * ni +.
     : sentencia listaSentencias
     |
     ;
@@ -77,6 +79,7 @@ opAsignacion
 
 // --- G3. Expresiones (precedencia por niveles, de menor a mayor) ---------------
 expresion
+    // Cada nivel inferior tiene mayor prioridad; este nivel combina disyunciones.
     : expresion O conjuncion
     | conjuncion
     ;
@@ -234,6 +237,7 @@ entradaSalida
 // ============================================================================
 
 // --- Palabras reservadas (antes que ID para tener prioridad) --------------------
+// Se reconocen antes de identificadores para no confundir palabras del lenguaje con nombres.
 VAR         : 'var' ;
 CONST       : 'const' ;
 ENTERO      : 'entero' ;
@@ -306,6 +310,7 @@ COMENTARIO  : '//' COMENTARIO_COLA -> skip ;
 ESPACIO     : BLANCO ESPACIO_COLA -> skip ;
 
 // --- Fragments recursivos -----------------------------------------------------
+// Describen caracteres repetidos sin usar los operadores de repetición prohibidos.
 fragment DIGITOS
             : DIGITO DIGITOS_COLA
             ;

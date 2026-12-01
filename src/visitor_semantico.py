@@ -1,3 +1,4 @@
+# Comprueba tipos, ámbitos y reglas sobre el árbol ANTLR antes de generar LLVM.
 """Análisis semántico directamente sobre contextos del parser ANTLR."""
 from decimal import Decimal
 
@@ -24,21 +25,27 @@ DESCRIPCION_ERRORES = {
 }
 
 
+# Devuelve línea y columna para ordenar errores.
 def ubicacion_error(error):
     return error.linea, error.columna
 
 
+# Visita el árbol para anotar tipos y símbolos y acumular errores sin generar código.
 class VisitorSemantico(KipuVisitor):
+    # Prepara el estado que usará esta instancia durante su fase.
     def __init__(self):
         self.tabla = TablaSimbolos()
         self.errores = []
         self.regla_actual = None
 
+    # Agrega un error semántico con código, posición y mensaje.
     def _error(self, codigo, ctx, mensaje):
         tok = ctx.getSymbol() if hasattr(ctx, "getSymbol") else ctx.start
         self.errores.append(ErrorCompilacion("SEM", codigo, tok.line, tok.column + 1, mensaje))
 
+    # Inserta un símbolo en el ámbito actual o informa redeclaración.
     def _declarar(self, simbolo, ctx):
+        # Se consulta solo el ámbito actual: repetir un nombre en un bloque hijo sí es válido.
         previo = self.tabla.actual.buscar_local(simbolo.nombre)
         if previo:
             self._error("SEM-02", ctx, f"'{simbolo.nombre}' ya fue declarado en este ámbito (línea {previo.linea}).")
@@ -47,11 +54,13 @@ class VisitorSemantico(KipuVisitor):
         self.tabla.actual.simbolos[simbolo.nombre] = simbolo
         return simbolo
 
+    # Crea un símbolo a partir de nombre, tipo y posición del contexto.
     def _simbolo(self, nombre, categoria, tipo, ctx, parametros=None):
         tok = ctx.getSymbol() if hasattr(ctx, "getSymbol") else ctx.start
         return Simbolo(nombre, categoria, tipo, tok.line, tok.column + 1, parametros or [])
 
     @staticmethod
+    # Indica si un valor puede asignarse al tipo de destino.
     def compatible(destino, origen):
         if destino is None or origen is None:
             return True
@@ -59,6 +68,7 @@ class VisitorSemantico(KipuVisitor):
             return True
         return destino == DECIMAL and origen == ENTERO
 
+    # Comprueba una asignación y registra incompatibilidad de tipos o moneda.
     def _asignable(self, destino, origen, ctx, descripcion, codigo="SEM-04"):
         if self.compatible(destino, origen):
             return
@@ -67,11 +77,13 @@ class VisitorSemantico(KipuVisitor):
         else:
             self._error(codigo, ctx, f"Tipos incompatibles: no se puede asignar {origen} a {descripcion} de tipo {destino}.")
 
+    # Visita cada sentencia de una lista recursiva ANTLR.
     def _sentencias(self, lista):
         while lista.sentencia() is not None:
             self.visit(lista.sentencia())
             lista = lista.listaSentencias()
 
+    # Extrae los contextos de parámetros de la lista recursiva ANTLR.
     def _parametros(self, ctx):
         resultado = []
         if ctx.parametro() is not None:
@@ -82,6 +94,7 @@ class VisitorSemantico(KipuVisitor):
                 cola = cola.parametrosCola()
         return resultado
 
+    # Extrae los contextos de argumentos de la lista recursiva ANTLR.
     def _argumentos(self, ctx):
         resultado = []
         if ctx.expresion() is not None:
@@ -92,7 +105,9 @@ class VisitorSemantico(KipuVisitor):
                 cola = cola.argumentosCola()
         return resultado
 
+    # Recorre el programa; registra reglas antes de generar el código de cada sentencia.
     def visitPrograma(self, ctx):
+        # Las reglas globales se registran antes de revisar llamadas entre ellas.
         lista = ctx.listaSentencias()
         while lista.sentencia() is not None:
             regla = lista.sentencia().regla()
@@ -102,19 +117,24 @@ class VisitorSemantico(KipuVisitor):
         self._sentencias(ctx.listaSentencias())
         self.errores.sort(key=ubicacion_error)
 
+    # Recibe el contexto de sentencia, comprueba sus tipos y devuelve el tipo cuando corresponde.
     def visitSentencia(self, ctx):
         return self.visit(ctx.getChild(0))
 
+    # Recibe el contexto de bloque, comprueba sus tipos y devuelve el tipo cuando corresponde.
     def visitBloque(self, ctx):
+        # Al salir se recupera el ámbito padre y dejan de verse sus símbolos locales.
         self.tabla.abrir(f"bloque (línea {ctx.start.line})")
         self._sentencias(ctx.listaSentencias())
         self.tabla.cerrar()
 
+    # Recibe el contexto de tipo, comprueba sus tipos y devuelve el tipo cuando corresponde.
     def visitTipo(self, ctx):
         if ctx.MONTO():
             return monto(ctx.MONEDA().getText())
         return Tipo(ctx.getText())
 
+    # Recibe el contexto de declaracion, comprueba sus tipos y devuelve el tipo cuando corresponde.
     def visitDeclaracion(self, ctx):
         tipo = self.visit(ctx.tipo())
         if ctx.CONST():
@@ -127,6 +147,7 @@ class VisitorSemantico(KipuVisitor):
             self._asignable(tipo, self.visit(valor), valor, f"'{ctx.ID().getText()}'")
         ctx.simbolo = self._declarar(self._simbolo(ctx.ID().getText(), categoria, tipo, ctx.ID()), ctx.ID())
 
+    # Recibe el contexto de asignacion, comprueba sus tipos y devuelve el tipo cuando corresponde.
     def visitAsignacion(self, ctx):
         tipo_valor = self.visit(ctx.expresion())
         nombre = ctx.ID().getText()
@@ -146,11 +167,13 @@ class VisitorSemantico(KipuVisitor):
             tipo_valor = self._tipo_binario(op[0], simbolo.tipo, tipo_valor, ctx.expresion())
         self._asignable(simbolo.tipo, tipo_valor, ctx.expresion(), f"'{nombre}'")
 
+    # Exige una expresión booleana en selección o ciclo.
     def _condicion(self, ctx, donde):
         tipo = self.visit(ctx)
         if tipo is not None and tipo != BOOLEANO:
             self._error("SEM-06", ctx, f"La condición de '{donde}' debe ser booleana; se recibió {tipo}.")
 
+    # Recorre condiciones y ramas; solicita bloques y saltos al Builder.
     def visitSeleccion(self, ctx):
         actual = ctx
         primera = True
@@ -171,6 +194,7 @@ class VisitorSemantico(KipuVisitor):
             actual = cola.seleccion()
             primera = False
 
+    # Recorre mientras/para y conecta condición, cuerpo y salida mediante bloques.
     def visitIteracion(self, ctx):
         if ctx.MIENTRAS():
             self._condicion(ctx.expresion(0), "mientras")
@@ -189,6 +213,7 @@ class VisitorSemantico(KipuVisitor):
         self._sentencias(ctx.bloque().listaSentencias())
         self.tabla.cerrar()
 
+    # Registra firma y parámetros antes de revisar el cuerpo de una regla.
     def _registrar_regla(self, ctx):
         parametros = [self.visit(p.tipo()) for p in self._parametros(ctx.parametros())]
         retorno = ctx.tipoRetorno().tipo()
@@ -197,6 +222,7 @@ class VisitorSemantico(KipuVisitor):
         ctx.simbolo = self._declarar(self._simbolo(nombre, "regla", tipo, ctx.ID(), parametros), ctx.ID())
         ctx.registrada = True
 
+    # Obtiene nombres y símbolos desde ANTLR y entrega parámetros simples al Builder.
     def visitRegla(self, ctx):
         if not hasattr(ctx, "registrada"):
             self._registrar_regla(ctx)
@@ -211,7 +237,9 @@ class VisitorSemantico(KipuVisitor):
             self._error("SEM-11", ctx.ID(), f"La regla '{ctx.ID().getText()}' declara tipo {self.visit(ctx.tipoRetorno().tipo())} pero no retorna un valor en todos los caminos.")
         self.regla_actual = anterior
 
+    # Revisa si alguna sentencia garantiza un retorno en todos sus caminos.
     def _retorna_siempre(self, lista):
+        # Una selección garantiza retorno solo cuando todas sus ramas lo hacen.
         while lista.sentencia() is not None:
             s = lista.sentencia()
             if s.retorno():
@@ -223,6 +251,7 @@ class VisitorSemantico(KipuVisitor):
             lista = lista.listaSentencias()
         return False
 
+    # Exige que todas las ramas de una selección terminen en retorno.
     def _seleccion_retorna(self, ctx):
         if not self._retorna_siempre(ctx.bloque().listaSentencias()):
             return False
@@ -234,6 +263,7 @@ class VisitorSemantico(KipuVisitor):
             return self._retorna_siempre(cola.bloque().listaSentencias())
         return self._seleccion_retorna(cola.seleccion())
 
+    # Recibe el contexto de retorno, comprueba sus tipos y devuelve el tipo cuando corresponde.
     def visitRetorno(self, ctx):
         valor = ctx.valorRetorno().expresion()
         tipo_valor = self.visit(valor) if valor else None
@@ -252,9 +282,11 @@ class VisitorSemantico(KipuVisitor):
             detalle = "moneda distinta" if esperado.es_monto and tipo_valor.es_monto else "tipo distinto"
             self._error("SEM-08", valor, f"Valor de retorno incompatible ({detalle}): la regla '{nombre}' retorna {esperado} y se intenta retornar {tipo_valor}.")
 
+    # Recibe el contexto de llamadasentencia, comprueba sus tipos y devuelve el tipo cuando corresponde.
     def visitLlamadaSentencia(self, ctx):
         self._llamada(ctx.llamada(), False)
 
+    # Recibe el contexto de entradasalida, comprueba sus tipos y devuelve el tipo cuando corresponde.
     def visitEntradaSalida(self, ctx):
         if ctx.MOSTRAR():
             self.visit(ctx.expresion())
@@ -274,24 +306,31 @@ class VisitorSemantico(KipuVisitor):
         else:
             ctx.simbolo = simbolo
 
+    # Recibe el contexto de expresion, comprueba sus tipos y devuelve el tipo cuando corresponde.
     def visitExpresion(self, ctx):
         return self._binaria(ctx)
 
+    # Recibe el contexto de conjuncion, comprueba sus tipos y devuelve el tipo cuando corresponde.
     def visitConjuncion(self, ctx):
         return self._binaria(ctx)
 
+    # Recibe el contexto de igualdad, comprueba sus tipos y devuelve el tipo cuando corresponde.
     def visitIgualdad(self, ctx):
         return self._binaria(ctx)
 
+    # Recibe el contexto de relacional, comprueba sus tipos y devuelve el tipo cuando corresponde.
     def visitRelacional(self, ctx):
         return self._binaria(ctx)
 
+    # Recibe el contexto de aritmetica, comprueba sus tipos y devuelve el tipo cuando corresponde.
     def visitAritmetica(self, ctx):
         return self._binaria(ctx)
 
+    # Recibe el contexto de termino, comprueba sus tipos y devuelve el tipo cuando corresponde.
     def visitTermino(self, ctx):
         return self._binaria(ctx)
 
+    # Comprueba operandos y anota el tipo de una expresión binaria.
     def _binaria(self, ctx):
         if ctx.getChildCount() == 1:
             tipo = self.visit(ctx.getChild(0))
@@ -313,6 +352,7 @@ class VisitorSemantico(KipuVisitor):
         ctx.tipo_kipu = tipo
         return tipo
 
+    # Reconoce un divisor cero literal sin evaluar expresiones generales.
     def _literal_cero(self, ctx):
         while ctx.getChildCount() == 1:
             if hasattr(ctx, "literal") and ctx.literal() is not None:
@@ -332,6 +372,7 @@ class VisitorSemantico(KipuVisitor):
             return Decimal(ctx.LIT_PORCENTAJE().getText()[:-1]) == 0
         return False
 
+    # Recibe el contexto de negacion, comprueba sus tipos y devuelve el tipo cuando corresponde.
     def visitNegacion(self, ctx):
         if ctx.NO():
             tipo = self.visit(ctx.negacion())
@@ -342,6 +383,7 @@ class VisitorSemantico(KipuVisitor):
             ctx.tipo_kipu = self.visit(ctx.igualdad())
         return ctx.tipo_kipu
 
+    # Recibe el contexto de unario, comprueba sus tipos y devuelve el tipo cuando corresponde.
     def visitUnario(self, ctx):
         if ctx.RESTA():
             tipo = self.visit(ctx.unario())
@@ -353,6 +395,7 @@ class VisitorSemantico(KipuVisitor):
         ctx.tipo_kipu = tipo
         return tipo
 
+    # Recibe el contexto de primario, comprueba sus tipos y devuelve el tipo cuando corresponde.
     def visitPrimario(self, ctx):
         if ctx.CONVERTIR():
             origen = self.visit(ctx.expresion(0))
@@ -385,6 +428,7 @@ class VisitorSemantico(KipuVisitor):
         ctx.tipo_kipu = tipo
         return tipo
 
+    # Recibe el contexto de literal, comprueba sus tipos y devuelve el tipo cuando corresponde.
     def visitLiteral(self, ctx):
         if ctx.numero():
             tipo = monto(ctx.MONEDA().getText())
@@ -404,6 +448,7 @@ class VisitorSemantico(KipuVisitor):
         ctx.tipo_kipu = tipo
         return tipo
 
+    # Comprueba existencia, cantidad y tipos de argumentos de una regla.
     def _llamada(self, ctx, en_expresion):
         argumentos = self._argumentos(ctx.argumentos())
         tipos = [self.visit(arg) for arg in argumentos]
@@ -427,6 +472,7 @@ class VisitorSemantico(KipuVisitor):
         ctx.tipo_kipu = simbolo.tipo
         return simbolo.tipo
 
+    # Comprueba que los operandos puedan compararse y devuelve booleano.
     def _comparar(self, op, izquierda, derecha, ctx):
         if izquierda is None or derecha is None:
             return BOOLEANO
@@ -441,6 +487,7 @@ class VisitorSemantico(KipuVisitor):
         self._error("SEM-04", ctx, f"Tipos incompatibles: no se puede comparar {izquierda} con {derecha} usando '{op}'.")
         return BOOLEANO
 
+    # Determina el tipo permitido por operador y operandos, o registra un error.
     def _tipo_binario(self, op, a, b, ctx):
         if a is None or b is None:
             return None
