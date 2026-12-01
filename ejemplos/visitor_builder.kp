@@ -1,0 +1,4 @@
+// visitAsignacion conecta load, add y store del IRBuilder.
+var base: entero = 20;
+base += 2;
+mostrar(base);
